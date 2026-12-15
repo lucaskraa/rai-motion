@@ -4,6 +4,7 @@ import {paint as vinyl} from './vinyl.js';
 import {signals} from './model.js';
 import {photos} from './photos.js';
 import {clipClock,projectClock} from './clock.js';
+import {look} from './looks.js';
 import {direct} from './director.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>1-(1-clamp(x))**4;
 let grain;
@@ -26,7 +27,7 @@ export function paint(c,p,frame,cover){
  if(p.open){
  const clock=projectClock(p,frame);
  const cut=Math.min(3.45,p.open.first);
- if(clock.outputTime<cut){
+ if(p.layout==='record' && clock.outputTime<cut){
  const remaining=cut-clock.outputTime;
  const w=c.canvas.width,h=c.canvas.height;
  c.save();c.textAlign='center';c.textBaseline='middle';
@@ -38,7 +39,7 @@ export function paint(c,p,frame,cover){
  }
  frame=clock.clipFrame
  }
- if(p.layout==="kinetic")return kinetic(c,p,frame,p.coverUrl?cover:null);
+ if(p.layout==="kinetic"||p.layout==="type")return editorial(c,p,frame,p.coverUrl?cover:null);
  if(p.layout!=="motion")return vinyl(c,p,frame,cover||photos.find(Boolean));
  const t=frame/p.fps,plan=p.plan||direct(p),i=Math.max(0,plan.findLastIndex(v=>v.at<=t)),shot=plan[i];
  const sig=signals(p.analysis,clipClock(p,frame).audioTime),beat=p.intensity*sig.beat;
@@ -62,4 +63,28 @@ export function paint(c,p,frame,cover){
  drawCaption(c,p,state,W*.5,H*.56,W*.81,H*.48);
  if(p.grain)film(c,W,H,frame);
  c.restore()
+}
+
+function editorial(c,p,frame,cover){
+ const W=c.canvas.width,H=c.canvas.height,t=frame/p.fps,state=phraseState(p,frame),sig=signals(p.analysis,clipClock(p,frame).audioTime),style=look(p),mode=(p.look||0)%4;
+ const z=Math.min(W,H),drive=(p.intensity??.8),pulse=sig.beat*drive;
+ c.save();c.fillStyle=style.bg;c.fillRect(0,0,W,H);
+ if(mode===0||mode===2){
+ const img=cover||photos.find(Boolean);
+ if(img){const k=Math.max(W/img.width,H/img.height)*(1.17+.05*Math.sin(t*.43)+.014*pulse);c.save();c.globalAlpha=.56;c.translate(W*.5,H*.5);c.rotate(.035*Math.sin(t*.27));c.drawImage(img,-img.width*k/2,-img.height*k/2,img.width*k,img.height*k);c.restore();}
+ const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#08090bc9');g.addColorStop(.55,'#08090b45');g.addColorStop(1,'#08090be0');c.fillStyle=g;c.fillRect(0,0,W,H);
+ }else if(mode===1){
+ c.save();c.translate(W*.5,H*.5);c.rotate(-.22+t*.025);for(let i=-9;i<10;i++){c.fillStyle=i%2?style.ink:style.bg;c.globalAlpha=.07+.03*pulse;c.fillRect(-W*2,i*z*.13+Math.sin(t*.7)*z*.06,W*4,z*.065)}c.restore();
+ }else{
+ atmosphere(c,p,state,W,H,false,.55);
+ }
+ if(state.stage==='intro'||state.stage==='break'){
+ const alpha=state.stage==='intro'?Math.min(1,Math.max(0,t+.3)*2):.65;
+ c.save();c.globalAlpha=alpha;c.textAlign='center';c.textBaseline='middle';c.fillStyle=style.ink;
+ c.font='600 '+z*.035+'px Sleeve, sans-serif';c.fillText(p.artist||'RAI MOTION',W*.5,H*.42,W*.8);
+ c.font='900 '+z*.13+'px Condensed, sans-serif';c.fillText((p.title||'').toUpperCase(),W*.5,H*.53,W*.86);c.restore();
+ }
+ drawCaption(c,p,state,W*.5,H*.51,W*.85,H*.69);
+ if(p.grain)film(c,W,H,frame);
+ c.restore();
 }
