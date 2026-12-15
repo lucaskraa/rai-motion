@@ -1,7 +1,7 @@
 const clean=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const primary=s=>clean(String(s||'').split(/\s*(?:[\/;,•]|\s+&\s+|\bfeat\.?\s+|\bft\.?\s+)/i)[0]);
 export function identity(name,m={}){
- const raw=String(name||'').replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/\s*\((?:\d+)\)\s*$/,'').replace(/\s+(?:official music video|official video|clipe oficial|letra oficial|lyrics video|official audio|áudio oficial)\s*$/i,'')
+ const raw=String(name||'').replace(/\.(?:mp3|m4a|wav|flac|ogg|opus|aac|mp4|webm|wma)+$/gi,'').replace(/\s*\[[^\]]*(?:ezmp3|\.cc|\.com|\.net|\.io)[^\]]*\]/gi,'').replace(/\s*\([^)]*(?:ezmp3|\.cc|\.com|\.net|\.io)[^)]*\)/gi,'').replace(/\.(?:mp3|m4a|wav|flac|ogg|opus|aac|mp4)$/gi,'').replace(/_/g,' ').replace(/\s*\((?:\d+)\)\s*$/,'').replace(/\s+(?:official music video|official video|clipe oficial|letra oficial|lyrics video|official audio|áudio oficial)\s*$/i,'')
  .replace(/^(?:y2mate(?:\.com)?|ytmp3|snapinsta|ssyoutube|savefrom)\s*[-–—:]?\s*/i,'')
  .replace(/^\s*\d{1,2}[. -]+(?=\p{L})/u,'')
  .replace(/[[(](?:[^\])]*(?:official|oficial|lyrics|vídeo|video|áudio|audio|kbps|letra|visualizer|1080p|720p|4k|hd))[^\])]*[\])]/gi,'')
@@ -62,12 +62,12 @@ export function coverLinks(hit){
 }
 
 export function matchStore(items,info,duration){
- const name=s=>clean((s||'').replace(/\s*[(\[](?:(?:feat|ft)\.? |(?:\d+ )?remaster).*?[)\]]/ig,''));
+ const name=s=>clean((s||'').replace(/\s*[(\[]?\b(?:feat\.?|ft\.?|part\.)\s+.*$/i,'').replace(/\s*[(\[](?:(?:feat|ft)\.? |(?:\d+ )?remaster).*?[)\]]/ig,''));
  const artist=name(info.artist),title=name(info.title),combined=[artist,title].filter(Boolean).join(' ');
  const results=items.filter(v=>{
  const a=name(v.artistName),t=name(v.trackName);
  if(!a||!t)return false;
- if(artist)return (a===artist&&t===title)||(a===title&&t===artist)||(Math.abs(v.trackTimeMillis/1000-duration)<3&&(combined===a+' '+t||combined===t+' '+a));
+ if(artist)return ((a===artist||primary(v.artistName)===primary(info.artist)||a.startsWith(artist+' '))&&t===title)||(a===title&&t===artist)||(Math.abs(v.trackTimeMillis/1000-duration)<3&&(combined===a+' '+t||combined===t+' '+a));
  return (a+' '+t===title||t+' '+a===title)||(t===title&&Math.abs(v.trackTimeMillis/1000-duration)<3)
  });
  if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
@@ -80,7 +80,7 @@ export function matchStore(items,info,duration){
  return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',album:best.collectionName,year:best.releaseDate?.slice(0,4),images:best.artworkUrl100?[best.artworkUrl100.replace('100x100','1200x1200'),best.artworkUrl100.replace('100x100','600x600'),best.artworkUrl100]:[]}
 }
 export async function storeMatch(info,duration){
- const term=[info.artist,info.title].filter(Boolean).join(' ');
+ const term=[info.artist,String(info.title||'').replace(/\s*[(\[]?\b(?:feat\.?|ft\.?|part\.)\s+.*$/i,'')].filter(Boolean).join(' ');
  if(!term||/^([\da-f]{14,}|\d+|audio\s*\d*)$/i.test(term))return null;
  const params=new URLSearchParams({term,entity:'song',limit:'15'});
  const search=async(country,term)=>{
