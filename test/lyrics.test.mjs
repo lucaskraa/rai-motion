@@ -15,3 +15,8 @@ test('embedded timing and looping errors',()=>{
  assert.ok(!suspicious([{text:'um caminho na areia'}],5));
 });
 test('reject common transcription artifact',()=>assert.ok(suspicious([{text:'Thank you for watching!'}],10)));
+import {subtitleRows} from '../src/lyrics.js';
+test('SRT and LRC align to an excerpt including a phrase in progress',()=>{
+ const rows=subtitleRows('1\r\n00:00:01,500 --> 00:00:03,900\r\nMar azul\r\n\r\n2\r\n00:00:05,000 --> 00:00:06,000\r\nOnda');
+ assert.equal(rows[1].end,6);assert.equal(timed(rows,2,2)[0].time,0);assert.equal(subtitleRows('[00:02.20] Lua')[0].time,2.2);
+});

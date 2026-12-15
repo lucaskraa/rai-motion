@@ -34,7 +34,7 @@ export function excerpt(a,total,d){
  return a.beats.find(t=>t>=start&&t<=start+.65&&t+d<=total)??start
 }
 export function timed(rows,start,duration){
- return phrases(rows.map((l,i)=>({text:l.text,timestamp:[l.time-start,Math.min(l.time+4.5,rows[i+1]?.time??Infinity)-start]})),duration)
+ return phrases(rows.map((l,i)=>({text:l.text,timestamp:[Math.max(0,l.time-start),Math.min(l.end??l.time+4.5,rows[i+1]?.time??Infinity)-start]})),duration)
 }
 export function suspicious(chunks,duration){
  const words=chunks.map(q=>q.text).join(' ').toLowerCase().replace(/[^\p{L} ]/gu,'').split(/\s+/);
@@ -60,4 +60,13 @@ export async function lookup(p,duration,signal){
  const norm=s=>s.trim().toLowerCase();
  const candidate=(await r.json()).find(v=>v.syncedLyrics&&norm(v.trackName)===norm(p.title)&&norm(v.artistName)===norm(p.artist)&&Math.abs(v.duration-duration)<3);
  return lrc(candidate?.syncedLyrics)
+}
+export function subtitleRows(text){
+ const stamp=s=>s.split(':').reduce((t,x)=>t*60+Number(x.replace(',','.')),0);
+ const srt=text.replace(/\r/g,'').split(/\n\s*\n/).flatMap(block=>{
+ const m=block.match(/(\d+:\d+:\d+[,.]\d+)\s*-->\s*(\d+:\d+:\d+[,.]\d+)[^\n]*\n([\s\S]+)/);
+ if(!m)return [];
+ return [{time:stamp(m[1]),end:stamp(m[2]),text:m[3].replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim()}]
+ });
+ return srt.length?srt.sort((a,b)=>a.time-b.time):lrc(text)
 }

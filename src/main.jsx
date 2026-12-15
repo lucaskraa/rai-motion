@@ -4,7 +4,7 @@ import {Player} from '@remotion/player';
 import {Audio,useCurrentFrame,useVideoConfig} from 'remotion';
 import {matches,jacket,referenceLines} from './reference.js';
 import {tags} from './tags.js';
-import {phrases,excerpt,timed,suspicious,lookup} from './lyrics.js';
+import {phrases,excerpt,timed,suspicious,lookup,subtitleRows} from './lyrics.js';
 import {upload,art,encode,vocalSamples} from './browser.js';
 import {paint} from './paint.js';
 import {initial,palettes,dimensions} from './model.js';
@@ -20,7 +20,9 @@ function App(){
  const [settings,setP]=useState(initial),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const pending=useRef(false);
  const [loaded,setLoaded]=useState(false);
- useEffect(()=>{Promise.all([document.fonts.load('48px Anton').catch(()=>{})]).then(()=>setLoaded(true))},[]);
+ useEffect(()=>{Promise.allSettled([['Condensed','oswald'],['Display','bodoni-moda'],['Sleeve','josefin-sans']].map(async ([family,file])=>{
+ const face=await new FontFace(family,'url(./type/'+file+'.woff2)').load();document.fonts.add(face)
+ })).then(()=>setLoaded(true))},[]);
  const [online,setOnline]=useState(false);
  const [language,setLanguage]=useState('auto');
  const [voice,setVoice]=useState(''),[attempt,retry]=useState(0),[listening,setListening]=useState(false);
@@ -32,6 +34,11 @@ function App(){
  setP(x=>({...x,lines:[],captionText:''}));
  const timer=setTimeout(async()=>{
  try{
+ if(audio.subtitles){
+ const lines=timed(audio.subtitles,settings.start,settings.duration);
+ setP(x=>({...x,lines,captionText:lines.map(l=>l.time.toFixed(2)+' | '+l.text).join('\n')}));
+ finish(lines.length?'Legenda importada · '+lines.length+' frases.':'Sem frases neste recorte. Ajuste o início.');return
+ }
  if(audio.reference){
  const lines=referenceLines(settings.start,settings.duration);
  setP(x=>({...x,lines,captionText:lines.map(l=>l.time.toFixed(2)+' | '+l.text).join('\n')}));
@@ -90,6 +97,14 @@ function App(){
  setAudio(result);setP(x=>({...x,offset:0,reference,layout:'kinetic',year:meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:(meta.title||parts.join(' – ')).slice(0,60),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))}
  else{setCover(file.name);setP(x=>({...x,coverId:result.id,coverUrl:result.url}))}
  }catch(e){setError(e.message)}finally{setBusy('')}};
+ const importSubs=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file||!audio)return;
+ try{
+ const subtitles=subtitleRows(await file.text());
+ if(!subtitles.length)throw Error('Não encontrei tempos no LRC ou SRT.');
+ setError('');setAudio(x=>({...x,subtitles}));player.current?.seekTo(0)
+ }catch(e){setError(e.message)}
+ };
  const changeStart=v=>setP(x=>({...x,start:v,duration:Math.min(x.duration,Math.max(1,(audio?.duration??60)-v))}));
  const render=async()=>{if(p.layout==='kinetic'&&audio&&!p.captionText.trim()&&!confirm('Nenhuma legenda disponível. Exportar apenas a visualização musical?'))return;if(listening&&!confirm('A letra ainda está em processamento. Exportar agora sem ela?'))return;setError('');setJob({status:'rendering',progress:0});player.current?.pause();try{
  const url=await encode(p,progress=>setJob({status:'rendering',progress}));setJob({status:'done',url});
@@ -124,8 +139,8 @@ function App(){
  <aside className="right"><h2>Inspetor</h2><div className="section"><h3>COMPOSIÇÃO</h3><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Modelo<select value={p.layout} onChange={e=>set('layout',e.target.value)}><option value="kinetic">Letra em movimento</option><option value="motion">Montagem musical</option><option value="record">Vinil 3D</option><option value="type">Tipografia cinética</option></select></label><label>Quadros por segundo<select value={p.fps} onChange={e=>set('fps',+e.target.value)}><option>30</option><option>60</option></select></label></div>
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(audio?.reference?63:60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,audio?.reference?63:60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
- <div className="section"><h3>LETRA AUTOMÁTICA</h3><label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
- </main><footer><span>RAI MOTION · v0.7</span><span>Processamento no navegador</span></footer>
+ <div className="section"><h3>LETRA AUTOMÁTICA</h3><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
+ </main><footer><span>RAI MOTION · v0.8</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

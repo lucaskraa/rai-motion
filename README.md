@@ -11,3 +11,6 @@ Desenvolvimento: Node 22+, npm ci, npm run dev, /editor.html. Testes: npm test. 
 
 ### Versão 0.7
 A edição de referência de Bam Bam (MP4 original de 62,48 s) é identificada pelo SHA-256 do arquivo local, inclusive se o arquivo foi apenas renomeado. Usa marcações visuais manuais em src/reference.js, não uma transcrição do Whisper. A capa é lida no navegador do quadro de 5,9 s. O vídeo e o som não estão no repositório. Uma nova codificação ou outro áudio não ativa esse mapa. O controle de atraso ajusta o vídeo em até ±2 s. Alterar o texto manualmente substitui a marcação personalizada pela animação geral.
+
+### 0.8
+Fontes Oswald, Bodoni Moda e Josefin Sans em public/type com licenças. Movimento mais suave. Importe LRC ou SRT com tempos relativos à faixa completa. Na compilação para Pages copie dist/type também.
