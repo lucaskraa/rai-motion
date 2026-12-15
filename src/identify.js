@@ -57,7 +57,7 @@ export async function recognize(samples,key){
 }
 
 export function coverLinks(hit){
- return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','800').replace('{h}','800'),hit.deezer?.album?.cover_big].filter(Boolean)
+ return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','1200').replace('{h}','1200'),hit.deezer?.album?.cover_big].filter(Boolean)
 }
 
 export function matchStore(items,info,duration){
@@ -71,7 +71,7 @@ export function matchStore(items,info,duration){
  });
  if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
  const best=results.find(v=>clean(info.album)&&clean(v.collectionName)===clean(info.album))||results[0];
- return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','600x600')]}
+ return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','1200x1200')]}
 }
 export async function storeMatch(info,duration){
  const term=[info.artist,info.title].filter(Boolean).join(' ');

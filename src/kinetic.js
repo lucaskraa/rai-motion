@@ -16,10 +16,14 @@ export function kinetic(c,p,frame,cover){
  const accent=p.theme==='roots'?'#69fa77':p.theme==='dub'?'#ff4949':'#5adfff';
  const intro=Math.min(8.6,p.duration*.32,lines[0]?.time??5.5);
  c.save();c.textAlign='center';c.textBaseline='middle';
- const active=line&&t<(line.end??line.time+4);
+ const next=lines[i+1]?.time??Infinity;
+ const end=line?.end??(line?.time??0)+4;
+ const gap=next-end;
+ const active=line&&t<end+(!p.reference&&gap<2.6?Math.max(0,gap):0);
+ const clock=frame/p.fps;
  if(active&&line.rows){poster(c,line,t,w,h,beat);c.restore();return}
  if(!active&&!p.reference){
- sleeve(c,p,w,h,t,cover,beat);c.restore();return
+ sleeve(c,p,w,h,clock,cover,beat);c.restore();return
  }
  const sig=signals(p.analysis,p.start+(line?.time||0));
  const light=active&&(i===0||sig.energy+sig.bass*.3<.73);
@@ -54,16 +58,21 @@ export function kinetic(c,p,frame,cover){
  const vocal=line.words?.length?line.words:line.text.split(/\s+/).map((value,j)=>({value,at:line.time+j*.26}));
  const rows=compose(vocal,w<h);
  const style=light?(sig.bass>.62?'scarlet':'paper'):sig.energy>.78?'rose':p.theme==='surf'?'blue':p.theme==='roots'?'islandText':'red';
- const panel=cover&&w>h*1.24&&t<3.2;
- if(panel){
- c.fillStyle=light?'#fcfbfa':'#060607';c.fillRect(0,0,w,h);
- jacketArt(c,cover,w*.209,h*.49,w*.32,t);
- c.save();c.translate(w*.396,0);
+ const card=cover&&line.time+(p.offset||0)<4.25;
+ const wide=w>h*1.24;
+ const panel=card&&wide;
+ const layer={rows,style,text:line.text,custom:true,side:sig.bass>.52?1:-1,phase:i,rest:Math.max(0,t-end)};
+ if(card){
+ sleeve(c,p,w,h,clock,cover,beat,true);
+ c.save();
+ if(panel)c.translate(w*.025,h*.21);else c.translate(w*.05,h*.605);
+ layer.style='paper';layer.clear=true;
+ poster(c,layer,t,panel?w*.445:w*.90,panel?h*.66:h*.34,beat);
+ c.restore()
+ }else{
+ poster(c,layer,t,w,h,beat)
  }
- poster(c,{rows,style,text:line.text,custom:true,side:sig.bass>.52?1:-1},t,panel?w*.604:w,h,beat);
- if(panel)c.restore();
- if(cover&&!panel&&t<3.2)jacketArt(c,cover,w*.079,h*.067,s*.098,t);
- if(t<2.5){c.textAlign='center';write(c,[p.artist,p.title].filter(Boolean).join('   /   '),w/2,h*.948,s*.037,w*.85,light?'#333':'#eee')}
+
  }
  c.restore()
 }
@@ -72,8 +81,9 @@ function poster(c,line,t,w,h,pulse){
  const {style,rows}=line;
  const paper=['paper','gold','green','scarlet'].includes(style);
  const ink=paper?'#0b0a0b':'#fffdf9';
- const accent=({islandText:'#a7e5a1',rose:'#ff174f',blue:'#1daaf6',island:'#38d969',lime:'#43ef31',green:'#21d22c',gold:'#ffdf00',red:'#ef1932',scarlet:'#d90923'})[style]||ink;
- c.fillStyle=paper?'#fcfbfa':'#060607';c.fillRect(0,0,w,h);
+ const shades=paper?['#b53223','#105c6a','#94344f','#265595']:['#ffc879','#99debe','#f7a3a4','#8ac9ff'];
+ const accent=line.custom?shades[line.phase%4]:({islandText:'#a7e5a1',rose:'#ff174f',blue:'#1daaf6',island:'#38d969',lime:'#43ef31',green:'#21d22c',gold:'#ffdf00',red:'#ef1932',scarlet:'#d90923'})[style]||ink;
+ if(!line.clear){c.fillStyle=paper?'#f5f1e9':'#101113';c.fillRect(0,0,w,h)}
  if(style==='island'){
  c.strokeStyle='#e9ba1530';c.lineWidth=h*.12;
  for(const v of [0,1]){c.beginPath();c.moveTo(0,h*v);c.lineTo(w,h*(1-v));c.stroke()}
@@ -96,10 +106,10 @@ function poster(c,line,t,w,h,pulse){
  const center=single||style==='roots'||rows.length===2;
  c.translate(center?w/2:left+natural*fit/2,cy+(1-entry)*cell*.037);
  if(line.custom){
- const shift=(1-entry)*h*.032;
+ const shift=(1-entry)*Math.min(w,h)*.016;
  c.translate((j%2?-1:1)*line.side*shift,shift*.45);
  }
- const zoom=1+.009*(1-entry)+pulse*.0015;
+ const zoom=1+.005*(1-entry)+pulse*.0015+(line.rest?.012*ease(line.rest/.52):0);
  c.scale(fit*zoom,zoom*(line.custom?Math.min(1,fit*1.42):1));c.globalAlpha=.3+.7*entry;
  c.fillStyle=last?accent:ink;
  if(!paper&&last&&accent!==ink){c.shadowColor=accent+'99';c.shadowBlur=h*.012}
@@ -115,12 +125,20 @@ function poster(c,line,t,w,h,pulse){
  tokens.forEach((q,k)=>{
  if(q.at>t)return;
  const prefix=tokens.slice(0,k).map(x=>x.value.toUpperCase()+' ').join('');
- c.globalAlpha=.78+.22*ease((t-q.at)/.095);
- c.fillText(q.value.toUpperCase(),-natural/2+c.measureText(prefix).width,0)
+ const rise=ease((t-q.at)/.145);
+ c.globalAlpha=.72+.28*rise;
+ c.fillStyle=t<(q.end??q.at+.28)?accent:last&&k===tokens.length-1?accent:ink;
+ c.fillText(q.value.toUpperCase(),-natural/2+c.measureText(prefix).width,size*.042*(1-rise))
  })
  }else c.fillText(text,0,0);
  c.restore()
  })
+ if(line.rest>0){
+ const k=clamp(line.rest/.9);
+ const width=w*.19*ease(k);
+ c.fillStyle=accent;c.globalAlpha=.84*Math.sin(Math.PI*k);
+ c.fillRect((w-width)/2,h*.958,width,Math.max(2,h*.005));c.globalAlpha=1
+ }
 }
 
 // Balance measured reading length and vocal pauses, without moving cue times.
@@ -139,13 +157,20 @@ export function compose(words,vertical){
  return rows
 }
 // Sleeve and record share the audio clock, including during a seek.
-function sleeve(c,p,w,h,t,cover,beat){
+export function recordPose(t){
+ const u=clamp((t-.08)/1.65),elapsed=Math.max(0,t-.23);
+ return {slide:u*u*u*(10-15*u+6*u*u),angle:1.68*(elapsed-.55*(1-Math.exp(-elapsed/.55)))}
+}
+function sleeve(c,p,w,h,t,cover,beat,withText=false){
  const s=Math.min(w,h),wide=w>h*1.24;
  const ink='#191815',paper='#eee9dc',tone=({roots:'#e59542',surf:'#78b4c6',dub:'#e77666'})[p.theme]||paper;
- const a=ease(t/.8),r=s*(wide?.336:.352),x=wide?w*.742:w*.5,y=wide?h*.5:h*.31+s*.035;
+ const a=ease(t/.8),pose=recordPose(t);
+ const r=wide?Math.min(s*.315,w*.132):Math.min(s*.245,h*.207);
+ const x=wide?w*.72:w*.5,y=wide?h*.5:h*.309;
+ const center=x-(cover?.62*r*pose.slide:0);
  c.save();c.fillStyle=paper;c.fillRect(0,0,w,h);
- c.translate(x+(1-a)*r*.19+(cover?r*.26:0),y);
- const sc=1+.014*Math.sin(t*1.23)+.009*beat;c.scale(sc,sc);
+ c.translate(center+(cover?1.46*r*pose.slide:0),y);
+ c.imageSmoothingQuality='high';
  function disk(rad,color){c.fillStyle=color;c.beginPath();c.arc(0,0,rad,0,Math.PI*2);c.fill()}
  c.shadowColor='#180f0844';c.shadowBlur=s*.034;c.shadowOffsetY=s*.018;disk(r,ink);c.shadowColor='transparent';
  const shine=c.createConicGradient(.24+Math.sin(t*.6)*.09,0,0);
@@ -154,13 +179,17 @@ function sleeve(c,p,w,h,t,cover,beat){
  for(let k=0;k<48;k++){
  c.beginPath();c.arc(0,0,r*(.39+k*.012),0,Math.PI*2);c.lineWidth=s*.0012;c.strokeStyle=k%11?'#ffffff14':'#070709ab';c.stroke()
  }
- c.save();c.rotate(t*1.15);disk(r*.35,tone);
- if(cover){c.clip();const m=Math.min(cover.width,cover.height);c.drawImage(cover,(cover.width-m)/2,(cover.height-m)/2,m,m,-r*.35,-r*.35,r*.7,r*.7)}
+ c.save();c.rotate(pose.angle);disk(r*.365,tone);
+ if(cover){c.clip();const m=Math.min(cover.width,cover.height);c.drawImage(cover,(cover.width-m)/2,(cover.height-m)/2,m,m, -r*.365,-r*.365,r*.73,r*.73)}
  else{write(c,'RAI',0,-r*.147,r*.167,r*.47,ink);write(c,'M O T I O N',0,r*.13,r*.056,r*.47,ink)}
  disk(r*.03,paper);c.restore();c.restore();
- if(cover)jacketArt(c,cover,x-r*.23,y,r*1.78,t);
+ if(cover)jacketArt(c,cover,center,y,r*2.04,t);
+ if(withText){
  c.save();c.textAlign=wide?'left':'center';
- const left=wide?w*.067:w*.5,top=wide?h*.5:h*.76,span=wide?w*.438:w*.825;
+ write(c,[p.artist,p.title].filter(Boolean).join('   /   '),wide?w*.061:w*.5,wide?h*.147:h*.572,s*.039,wide?w*.38:w*.86,ink,'Sleeve, sans-serif');c.restore();return
+ }
+ c.save();c.textAlign=wide?'left':'center';
+ const left=wide?w*.056:w*.5,top=wide?h*.5:h*.76,span=wide?w*.405:w*.825;
  const words=(p.title||'RAI MOTION').toUpperCase().split(/\s+/);
  let cut=0,best=Infinity;
  if(words.join(' ').length>12)for(let i=1;i<words.length;i++){
@@ -171,7 +200,7 @@ function sleeve(c,p,w,h,t,cover,beat){
  const size=Math.min(s*.153,h*.105+(wide?s*.05:0),span/(Math.max(...rows.map(l=>l.length))*.495));
  const step=size*1.16;
  const y0=top-(rows.length-1)*step/2;
- c.globalAlpha=.35+.65*a;
+ c.globalAlpha=.88+.12*a;
  write(c,p.artist||'RAI MOTION',left,y0-step*.65-s*.062,s*.061,span,ink,'Sleeve, sans-serif');
  rows.forEach((v,i)=>write(c,v,left,y0+step*i+(1-ease((t-i*.07)/.6))*s*.033,size,span,ink));
  const b=signals(p.analysis,p.start+t).bands,base=y0+step*(rows.length-1)+step*.65+s*.06;
@@ -181,7 +210,7 @@ function sleeve(c,p,w,h,t,cover,beat){
 
 function jacketArt(c,cover,x,y,d,t){
  const m=Math.min(cover.width,cover.height);
- c.save();c.translate(x,y);c.rotate(-.024+.013*Math.sin(t*.78));
+ c.save();c.translate(Math.round(x),Math.round(y));
  c.shadowColor='#0005';c.shadowBlur=d*.047;c.shadowOffsetY=d*.022;
  c.imageSmoothingQuality='high';
  c.drawImage(cover,(cover.width-m)/2,(cover.height-m)/2,m,m,-d/2,-d/2,d,d);

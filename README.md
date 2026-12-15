@@ -26,3 +26,6 @@ Prévia independente de identificação e transcrição. Teste sem áudio antes 
 
 ### 1.2
 Para arquivos incompletos, a primeira importação pede autorização na aba. A identificação pode consultar o AudD com até dois trechos distintos de no máximo 12 s e usar o catálogo Apple e LRCLIB com dados de texto. O álbum embutido tem prioridade; sem imagem, o editor tenta a arte retornada pelo serviço e depois o catálogo Apple. O botão de busca por título e artista não envia áudio. A prévia e o MP4 usam a mesma imagem decodificada localmente. Confira a edição do álbum antes de exportar.
+
+### 1.3
+Ao autorizar a identificação automática, a busca de letra pelo LRCLIB também é habilitada. Para buscar sem ativar o reconhecimento sonoro, use Buscar letra sincronizada. O editor compara o artista principal, o título e a duração, tolerando grafias diferentes dos convidados. O catálogo marca linhas; tempos de palavras são aproximações. O recorte descarta palavras que já terminaram. O vinil sai da capa reta, com rótulo giratório e arte de até 1200 px quando disponível. Em pausas curtas a última frase permanece e recebe um sublinhado animado.

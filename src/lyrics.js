@@ -34,7 +34,16 @@ export function excerpt(a,total,d){
  return a.beats.find(t=>t>=start&&t<=start+.65&&t+d<=total)??start
 }
 export function timed(rows,start,duration){
- return phrases(rows.map((l,i)=>({text:l.text,timestamp:[Math.max(0,l.time-start),Math.min(l.end??l.time+4.5,rows[i+1]?.time??Infinity)-start]})),duration)
+ return phrases(rows.flatMap((l,i)=>{
+ const end=Math.min(l.end??l.time+4.5,rows[i+1]?.time??Infinity);
+ if(end<=start||l.time>=start+duration)return [];
+ const parts=l.text.trim().split(/\s+/),unit=(end-l.time)/parts.reduce((n,x)=>n+x.length+2,0);
+ let cursor=l.time;
+ return parts.flatMap(text=>{
+ const at=cursor;cursor+=unit*(text.length+2);
+ return cursor<=start?[]:[{text,timestamp:[Math.max(0,at-start),cursor-start]}]
+ })
+ }),duration)
 }
 export function suspicious(chunks,duration){
  const words=chunks.map(q=>q.text).join(' ').toLowerCase().replace(/[^\p{L} ]/gu,'').split(/\s+/);
@@ -53,13 +62,38 @@ export function lrc(text){
  return words?Array.from(line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g),m=>({time:+m[1]*60+Number(m[2]),text:words})):[]
  }).sort((a,b)=>a.time-b.time)
 }
+const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const lead=s=>String(s||'').split(/\s*(?:[\/;,•]|\s+&\s+|\bfeat\.?\s+|\bft\.?\s+)\s*/i)[0].trim();
+const song=s=>String(s||'').replace(/\s*[(\[]?(?:feat\.?|ft\.?|part\.)\s+.*$/i,'').trim();
+export function bestLyrics(list,p,duration){
+ const title=norm(song(p.title)),artist=norm(lead(p.artist));
+ let best=null,min=Infinity;
+ for(const v of list){
+ const diff=Math.abs(v.duration-duration);
+ if(!v.syncedLyrics||!Number.isFinite(diff)||diff>Math.min(9,Math.max(2,duration*.033)))continue;
+ if(!artist||norm(lead(v.artistName))!==artist||norm(song(v.trackName))!==title)continue;
+ const score=diff+(norm(v.artistName)===norm(p.artist)?0:.4);
+ if(score<min){min=score;best=v}
+ }
+ return best
+}
+const searches=new Map();
 export async function lookup(p,duration,signal){
- const params=new URLSearchParams({track_name:p.title,artist_name:p.artist});
+ const title=song(p.title),artist=lead(p.artist);
+ for(const query of [{track_name:title,artist_name:artist},{q:artist+' '+title}]){
+ const params=String(new URLSearchParams(query));
+ let list=searches.get(params);
+ if(!list){
  const r=await fetch('https://lrclib.net/api/search?'+params,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
- if(!r.ok)return [];
- const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
- const candidate=(await r.json()).find(v=>v.syncedLyrics&&norm(v.trackName)===norm(p.title)&&norm(v.artistName)===norm(p.artist)&&Math.abs(v.duration-duration)<3);
- return lrc(candidate?.syncedLyrics)
+ if(!r.ok)continue;
+ list=await r.json();
+ if(searches.size>=12)searches.delete(searches.keys().next().value);
+ searches.set(params,list)
+ }
+ const match=bestLyrics(list,p,duration);
+ if(match)return lrc(match.syncedLyrics)
+ }
+ return []
 }
 export function subtitleRows(text){
  const stamp=s=>s.split(':').reduce((t,x)=>t*60+Number(x.replace(',','.')),0);

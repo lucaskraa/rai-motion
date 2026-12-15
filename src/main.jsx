@@ -38,7 +38,8 @@ function App(){
  async function apply(images){
  if(!images?.length)return false;
  try{
- const file=await Promise.any(images.map(fetchArt));
+ const high=images.find(u=>u.includes('1200x1200'));
+ const file=high?await fetchArt(high).catch(()=>Promise.any(images.filter(u=>u!==high).map(fetchArt))):await Promise.any(images.map(fetchArt));
  const img=await upload('cover',file);
  setP(x=>({...x,coverUrl:img.url,coverId:img.id}));setCover('Capa do álbum');note('Capa encontrada');return true
  }catch{return false}
@@ -80,10 +81,10 @@ function App(){
  setError('');
  try{
  const id=await identify({title:settings.title,artist:settings.artist,source:'Confira o título e o artista.'},audio.duration,settings.start+(player.current?.getCurrentFrame()||0)/settings.fps,true,!!settings.coverUrl);
- setCredit(id.source);
+ setCredit(id.source);setOnline(true);
  if(id.artist!==settings.artist||id.title!==settings.title){
  setP(x=>({...x,artist:id.artist,title:id.title,year:id.year||x.year}));
- if(online&&!audio.subtitles&&!settings.captionText)retry(x=>x+1)
+ if(!audio.subtitles)retry(x=>x+1)
  }
  }finally{setBusy('')}
  }
@@ -91,6 +92,7 @@ function App(){
  const [voice,setVoice]=useState(''),[attempt,retry]=useState(0),[listening,setListening]=useState(false);
  useEffect(()=>{
  if(!audio)return;
+ if(busy==='audio'||busy==='retrying'||busy==='identifying'||busy==='catalog')return;
  let closed=false,worker,timeout;const controller=new AbortController();
  const finish=(msg)=>{if(closed)return;clearTimeout(timeout);worker?.terminate();pending.current=true;setListening(false);setVoice(msg)};
  pending.current=false;setListening(true);setVoice('Preparando letra automática…');
@@ -107,18 +109,20 @@ function App(){
  setP(x=>({...x,lines,captionText:lines.map(l=>l.time.toFixed(2)+' | '+l.text).join('\n')}));
  finish('Bam Bam · '+lines.length+' blocos marcados pelo vídeo original.');return
  }
- const samples=await vocalSamples(settings.start,settings.duration);
+ 
  if(closed)return;
  let supplied=timed(audio.meta.synced||[],settings.start,settings.duration);
  let source='Letra sincronizada do arquivo.';
  if(!supplied.length&&online&&settings.artist&&settings.title){
  setVoice('Buscando letra sincronizada…');
- const stop=setTimeout(()=>controller.abort(),8000);
+ const stop=setTimeout(()=>controller.abort(),24000);
  const rows=await lookup(settings,audio.duration,controller.signal).catch(()=>[]);
  clearTimeout(stop);if(closed)return;
- supplied=timed(rows,settings.start,settings.duration);source='Letra sincronizada · LRCLIB';
+ supplied=timed(rows,settings.start,settings.duration);source='LRCLIB · '+supplied.length+' frases no trecho. Tempos por palavra estimados.';
  }
  if(supplied.length){setP(x=>({...x,lines:supplied,captionText:supplied.map(l=>l.time.toFixed(2)+' | '+l.text).join('\n')}));finish(source);return}
+ const samples=await vocalSamples(settings.start,settings.duration);
+ if(closed)return;
  worker=new Worker('./voice-v9.js',{type:'module'});
  timeout=setTimeout(()=>finish('A IA demorou demais. Tente de novo ou use o campo manual.'),240000);
  worker.onerror=()=>finish('Não foi possível iniciar a IA.');
@@ -137,7 +141,7 @@ function App(){
  }catch{finish('Não foi possível processar a voz.')}
  },500);
  return ()=>{closed=true;controller.abort();clearTimeout(timer);clearTimeout(timeout);worker?.terminate()}
- },[audio,settings.start,settings.duration,attempt,language,online]);
+ },[audio,settings.start,settings.duration,attempt,language,online,['audio','retrying','identifying','catalog'].includes(busy)]);
  const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant,settings.lines,settings.captionText]);
  const p=React.useMemo(()=>({...settings,plan,loaded}),[settings,plan,loaded]);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
@@ -155,21 +159,21 @@ function App(){
  if(reference){meta.title='Bam Bam';meta.artist='Sister Nancy';meta.year=1982;meta.image=await jacket(result.url).catch(()=>null)}
  const base={...identity(result.name,meta),album:meta.album};
  let allow=soundID;
- if(!reference&&allow===null&&(!meta.artist||!meta.title||!meta.image)){
- allow=window.confirm('Identificar música e buscar capa automaticamente nesta aba?\n\nO AudD receberá até dois trechos de 12 segundos por música. Para completar dados ausentes, o app pode consultar Apple e LRCLIB com título, artista ou nome do arquivo. Cancelar mantém a importação local.');
- setSoundID(allow)
+ if(!reference&&allow===null){
+ allow=window.confirm('Identificar música e buscar capa e letra sincronizada nesta aba?\n\nO AudD receberá até dois trechos de 12 segundos por música. Para completar dados ausentes, o app pode consultar Apple e LRCLIB com título, artista ou nome do arquivo. Cancelar mantém a importação local.');
+ setSoundID(allow);setOnline(allow)
  }
  const id=reference?{...base,source:'Edição de referência'}:base;
  const {artist}=id;setCredit(id.source);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
  setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,layout:'kinetic',year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:id.title.slice(0,90),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))
- if(!reference&&(allow||online)){
+ if(!reference&&(allow||online)&&(!meta.artist||!meta.title||!artFile)){
  const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),allow,!!artFile);
  setCredit(detected.source);
  if(detected.artist!==artist||detected.title!==id.title){
  setP(x=>x.artist===artist&&x.title===id.title.slice(0,90)?{...x,title:detected.title,artist:detected.artist,year:detected.year||x.year}:x);
- if(online)retry(x=>x+1)
+ if(allow||online)retry(x=>x+1)
  }
  }
  }
@@ -212,12 +216,12 @@ function App(){
  <div className="recognition">
  {audio?<><b>{p.artist||'Artista não identificado'} · {p.title}</b>
  <small role="status">{busy==='retrying'?'Tentando outro trecho…':busy==='identifying'?'Consultando o AudD…':credit}</small>
- <button className="match" disabled={blocked} onClick={again}>{busy==='identifying'?'Identificando…':'Identificar e buscar capa · '+formatTime(p.start+frame/p.fps)}</button>
+ <button className="match" disabled={blocked} onClick={again}>{busy==='identifying'?'Identificando…':'Identificar e buscar letra · '+formatTime(p.start+frame/p.fps)}</button>
  </>:<button className="match" disabled={blocked||!loaded} onClick={()=>{
  setDemo(true);setP(x=>({...x,layout:'kinetic',duration:12,captionText:'2.4 | O sol atravessa a janela\n5 | O grave chega devagar\n8 | E o dia muda de cor',lines:[]}));
  player.current?.seekTo(0);player.current?.play()
  }}>▶ Testar animações sem áudio</button>}
- <label className="check"><input type="checkbox" disabled={blocked} checked={!!soundID} onChange={e=>setSoundID(e.target.checked)}/> Identificar e buscar capa ao importar</label>
+ <label className="check"><input type="checkbox" disabled={blocked} checked={!!soundID} onChange={e=>{setSoundID(e.target.checked);if(e.target.checked)setOnline(true)}}/> Identificar, buscar capa e letra ao importar</label>
  <small>AudD: até 2 trechos de 12 s por faixa. Apple e LRCLIB: artista e título ou nome do arquivo.</small>
  <details><summary>Chave AudD (opcional)</summary><input type="password" autoComplete="off" placeholder="Só nesta aba" value={token} onChange={e=>setToken(e.target.value)}/></details>
  </div><Folder load={load} blocked={blocked} /><label className="check"><input type="checkbox" checked={online} disabled={blocked} onChange={e=>setOnline(e.target.checked)}/> Buscar faixa e letra no LRCLIB (envia título e artista)</label><label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="auto">Automático</option><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="italian">Italiano</option><option value="german">Deutsch</option><option value="japanese">日本語</option><option value="korean">한국어</option></select></label><div className="ai" role="status">{audio?voice:'Na primeira transcrição, a IA baixa cerca de 65 MB.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>{online?'Buscar de novo':'Refazer letra'}</button>}</div>
@@ -234,8 +238,8 @@ function App(){
  <aside className="right"><h2>Inspetor</h2><div className="section"><h3>COMPOSIÇÃO</h3><label className="check"><input type="checkbox" checked={autoExport} onChange={e=>setAutoExport(e.target.checked)}/> Gerar MP4 após a transcrição</label><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Modelo<select value={p.layout} onChange={e=>set('layout',e.target.value)}><option value="kinetic">Letra em movimento</option><option value="motion">Montagem musical</option><option value="record">Vinil 3D</option><option value="type">Tipografia cinética</option></select></label><label>Quadros por segundo<select value={p.fps} onChange={e=>set('fps',+e.target.value)}><option>30</option><option>60</option></select></label></div>
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(audio?.reference?63:60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,audio?.reference?63:60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
- <div className="section"><h3>LETRA AUTOMÁTICA</h3><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
- </main><footer><span>RAI MOTION · v1.2</span><span>Processamento no navegador</span></footer>
+ <div className="section"><h3>LETRA AUTOMÁTICA</h3><button className="lyricsAction" disabled={!audio||blocked||listening||!!audio.subtitles} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra sincronizada</button><small>Consulta o LRCLIB com título e artista.</small><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
+ </main><footer><span>RAI MOTION · v1.3</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

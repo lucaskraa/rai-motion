@@ -43,8 +43,26 @@ test('trecho WAV de doze segundos',async()=>{
 import {coverLinks,matchStore} from '../src/identify.js';
 test('Capas por identificação e catálogo, sem adivinhar homônimos',()=>{
  const hit={apple_music:{artwork:{url:'https://is1.mzstatic.com/{w}x{h}bb.jpg'}}};
- assert.equal(coverLinks(hit)[0],'https://is1.mzstatic.com/800x800bb.jpg');
+ assert.equal(coverLinks(hit)[0],'https://is1.mzstatic.com/1200x1200bb.jpg');
  const record={trackName:'Mar',artistName:'João',trackTimeMillis:180000,artworkUrl100:'https://a.mzstatic.com/100x100.jpg'};
- assert.equal(matchStore([record],{title:'Mar',artist:'Joao'},25).images[0],'https://a.mzstatic.com/600x600.jpg');
+ assert.equal(matchStore([record],{title:'Mar',artist:'Joao'},25).images[0],'https://a.mzstatic.com/1200x1200.jpg');
  assert.equal(matchStore([record,{...record,artistName:'Ana'}],{title:'Mar'},180),null)
 })
+import {bestLyrics} from '../src/lyrics.js';
+import {recordPose} from '../src/kinetic.js';
+test('Artistas convidados e versões com a mesma faixa',()=>{
+ const p={artist:'Natiruts/Amani Kush',title:'Tudo Vai Dar Certo'};
+ const v={artistName:'Natiruts, Amani Kush',trackName:p.title,duration:240,syncedLyrics:'[00:03] teste'};
+ assert.equal(bestLyrics([{...v,duration:253},{...v,artistName:'Outro'},v],p,240.294),v);
+ assert.equal(bestLyrics([v],p,180),null);
+ assert.equal(bestLyrics([v],{...p,title:p.title+' (Ao Vivo)'},240),null)
+});
+test('Recorte não reinicia palavras anteriores',()=>{
+ const result=timed([{text:'abc def ghi',time:200,end:203}],202,3);
+ assert.equal(result[0].text,'ghi')
+});
+test('Vinil começa escondido, desliza sem ultrapassar a capa e gira',()=>{
+ assert.equal(recordPose(0).slide,0);assert.equal(recordPose(0).angle,0);
+ assert.ok(recordPose(.75).slide>0&&recordPose(.75).slide<1);
+ assert.equal(recordPose(2).slide,1);assert.ok(recordPose(4).angle>recordPose(2).angle)
+});
