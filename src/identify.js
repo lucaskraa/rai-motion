@@ -96,3 +96,20 @@ export async function fetchArt(url){
  if(!blob.type.startsWith('image/')||blob.size>12000000)throw Error('Arte inválida');
  return new File([blob],'capa.jpg',{type:blob.type})
 }
+
+
+// Hash decoded samples, not file names or container tags. Never persist audio.
+export async function audioKey(samples){
+ if(!globalThis.crypto?.subtle||!samples.length)return '';
+ const pcm=new Int16Array(Math.min(samples.length,16000*12));
+ for(let i=0;i<pcm.length;i++)pcm[i]=Math.round(Math.max(-1,Math.min(1,samples[i]))*32767);
+ const digest=await crypto.subtle.digest('SHA-256',pcm);
+ return 'rai:track:'+Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+}
+export function recalled(key){
+ try{
+ const item=key&&JSON.parse(localStorage.getItem(key));
+ if(item?.artist&&item?.title)return {artist:item.artist,title:item.title,source:'Identificação confirmada neste navegador'}
+ }catch{}
+ return null
+}
