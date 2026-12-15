@@ -1,11 +1,16 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Player} from '@remotion/player';
-import {Scene} from './Scene.jsx';
+import {Audio,useCurrentFrame,useVideoConfig} from 'remotion';
+import {upload,art,encode} from './browser.js';
+import {paint} from './paint.js';
 import {initial,palettes,dimensions} from './model.js';
 import './style.css';
-const request=async(url,opts)=>{const r=await fetch(url,opts);let json;try{json=await r.json()}catch{throw Error('Servidor local indisponível. Execute npm run dev.')}if(!r.ok)throw Error(json.error||'Falha na operação');return json};
-const upload=(type,file)=>{const body=new FormData();body.append('file',file);return request('/api/'+type,{method:'POST',body})};
+function Scene({project}){
+ const frame=useCurrentFrame(),{width,height,fps}=useVideoConfig(),ref=useRef(null);
+ React.useLayoutEffect(()=>paint(ref.current.getContext('2d'),project,frame,art()),[project,frame]);
+ return <><canvas ref={ref} width={width} height={height}/>{project.audioUrl&&<Audio src={project.audioUrl} trimBefore={Math.round(project.start*fps)}/>}</>
+}
 function App(){
  const [p,setP]=useState(initial),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
@@ -19,16 +24,16 @@ function App(){
  }catch(e){setError(e.message)}finally{setBusy('')}};
  const changeStart=v=>setP(x=>({...x,start:v,duration:Math.min(x.duration,Math.max(1,(audio?.duration??60)-v))}));
  const render=async()=>{setError('');setJob({status:'rendering',progress:0});player.current?.pause();try{
- const {audioUrl,coverUrl,analysis,...settings}=p;const j=await request('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});setJob(j)
+ const url=await encode(p,progress=>setJob({status:'rendering',progress}));setJob({status:'done',url});
  }catch(e){setError(e.message);setJob(null)}};
- useEffect(()=>{if(!job?.id||job.status!=='rendering')return;const timer=setTimeout(async()=>{try{setJob(await request('/api/render/'+job.id))}catch(e){setError(e.message);setJob(null)}},1000);return()=>clearTimeout(timer)},[job]);
+ useEffect(()=>()=>{if(job?.url)URL.revokeObjectURL(job.url)},[job?.url]);
  const waveform=Array.from({length:120},(_,i)=>{const a=p.analysis;if(!a?.levels?.length)return .12+Math.abs(Math.sin(i*1.9)*Math.cos(i*.13))*.48;const index=Math.min(a.levels.length-1,Math.floor((p.start+p.duration*i/119)*a.rate));return Math.max(.035,a.levels[index][0])});
  const formatTime=s=>Math.floor(s/60)+':'+String(Math.floor(s)%60).padStart(2,'0');
  const auto=()=>{const bpm=p.analysis?.bpm;setP(x=>({...x,theme:bpm&&bpm>125?'dub':bpm&&bpm<85?'roots':'surf',intensity:bpm&&bpm>125?1.2:.8,layout:'record',duration:Math.min(x.duration,audio?.duration-x.start||60)}))};
  const blocked=!!busy||job?.status==='rendering';
  return <div className="studio">
- <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">Projeto sem título <span className="live-dot"/> Local</span><button className="primary" disabled={blocked} onClick={render}>{job?.status==='rendering'?'Renderizando…':'Exportar MP4 ↗'}</button></header>
- <main>
+ <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">{p.title} <span className="live-dot"/> Local</span><button className="primary" disabled={blocked} onClick={render}>{job?.status==='rendering'?'Renderizando…':'Exportar MP4 ↗'}</button></header>
+ <main inert={job?.status==="rendering"?"":undefined}>
  <aside className="left"><h2>Projeto</h2><div className="section"><h3>MÍDIA</h3>
  <input ref={audioInput} type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden onChange={e=>load('audio',e.target.files[0])}/>
  <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'MP3, WAV, M4A'}</small></span><em>+</em></button>
@@ -46,7 +51,7 @@ function App(){
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Textura analógica</label></div>
  <div className="section"><h3>LETRAS / FRASES</h3><textarea rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>set('captionText',e.target.value)}/><small>Tempo em segundos do recorte, uma frase por linha.</small></div></aside>
- </main><footer><span>RAI MOTION · v0.1</span><span>Processamento no seu computador</span></footer>
+ </main><footer><span>RAI MOTION · v0.2</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

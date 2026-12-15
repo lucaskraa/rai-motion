@@ -1,6 +1,6 @@
 {
   "name": "rai-motion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Editor audiovisual local de reggae e surf",
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -14,6 +14,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@mediabunny/aac-encoder": "1.66.0",
     "@react-three/fiber": "8.18.0",
     "@remotion/bundler": "4.0.550",
     "@remotion/player": "4.0.550",
@@ -21,6 +22,7 @@
     "@remotion/three": "4.0.550",
     "concurrently": "9.2.5",
     "express": "5.3.0",
+    "mediabunny": "1.66.0",
     "multer": "2.5.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",

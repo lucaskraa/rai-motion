@@ -1,0 +1,50 @@
+import {analyze} from '../server/analysis.mjs';
+import {dimensions} from './model.js';
+import {paint} from './paint.js';
+let audio,cover;
+export function art(){return cover}
+export async function upload(type,file){
+ if(type==='cover'){
+ const image=await createImageBitmap(file);cover?.close();cover=image;
+ return {url:URL.createObjectURL(file),id:file.name};
+ }
+ const ctx=new AudioContext({sampleRate:48000});
+ try{
+ const decoded=await ctx.decodeAudioData(await file.arrayBuffer());
+ if(decoded.duration<1||decoded.duration>600)throw Error('Use uma faixa de 1 segundo a 10 minutos.');
+ const mono=new OfflineAudioContext(1,Math.ceil(decoded.duration*22050),22050);
+ const src=mono.createBufferSource();src.buffer=decoded;src.connect(mono.destination);src.start();
+ const samples=(await mono.startRendering()).getChannelData(0);
+ const analysis=analyze(samples);audio=decoded;
+ return {name:file.name,id:file.name,url:URL.createObjectURL(file),duration:decoded.duration,analysis};
+ }finally{await ctx.close()}
+}
+let registered=false;
+export async function encode(p,progress){
+ const {Output,BufferTarget,Mp4OutputFormat,CanvasSource,AudioBufferSource,canEncodeAudio,canEncodeVideo}=await import('mediabunny');
+ const [width,height]=dimensions(p.format),fps=p.fps,count=Math.round(p.duration*fps);
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const ctx=canvas.getContext('2d',{alpha:false});
+ const bitrate=fps===60?12000000:8000000;
+ if(!await canEncodeVideo('avc',{width,height,bitrate}))throw Error('Este navegador não codifica H.264. Abra no Chrome ou Edge atualizado no computador.');
+ const target=new BufferTarget(),out=new Output({format:new Mp4OutputFormat(),target});
+ const video=new CanvasSource(canvas,{codec:'avc',bitrate});out.addVideoTrack(video,{frameRate:fps});
+ let sound,clip;
+ if(audio&&p.audioUrl){
+ if(!registered&&!await canEncodeAudio('aac')){(await import('@mediabunny/aac-encoder')).registerAacEncoder();registered=true}
+ sound=new AudioBufferSource({codec:'aac',bitrate:192000});out.addAudioTrack(sound);
+ const rate=audio.sampleRate,offset=Math.round(rate*p.start);
+ clip=new AudioBuffer({length:Math.round(count*rate/fps),sampleRate:rate,numberOfChannels:Math.min(2,audio.numberOfChannels)});
+ for(let i=0;i<clip.numberOfChannels;i++)clip.copyToChannel(audio.getChannelData(i).subarray(offset,offset+clip.length),i);
+ }
+ await out.start();
+ try{
+ const soundtrack=sound?sound.add(clip).then(()=>sound.close()):Promise.resolve();
+ const frames=async()=>{for(let i=0;i<count;i++){
+ paint(ctx,p,i,cover);await video.add(i/fps,1/fps);
+ if(i%5===0){progress(i/count);await new Promise(r=>setTimeout(r,0))}
+ }video.close()};
+ await Promise.all([soundtrack,frames()]);await out.finalize();
+ return URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));
+ }catch(e){await out.cancel().catch(()=>{});throw e}
+}
