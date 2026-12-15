@@ -40,7 +40,7 @@ function App(){
  const face=await new FontFace(family,'url(./type/'+file+'.woff2)').load();document.fonts.add(face)
  })).then(()=>setLoaded(true))},[]);
  const [keepCut,setKeepCut]=useState(true);
- const [online,setOnline]=useState(false);
+ const [online,setOnline]=useState(true);
  const [autoExport,setAutoExport]=useState(false);
  const [demo,setDemo]=useState(false);
  const [soundID,setSoundID]=useState(null),[token,setToken]=useState(''),[credit,setCredit]=useState('');
@@ -173,7 +173,7 @@ const shift=syncShift(audio.analysis,rows);
  }catch{finish('Não foi possível processar a voz.')}
  },500);
  return ()=>{closed=true;controller.abort();clearTimeout(timer);clearTimeout(timeout);worker?.terminate()}
- },[audio,settings.start,settings.duration,attempt,language,online,['audio','retrying','identifying','catalog'].includes(busy)]);
+ },[audio,settings.start,settings.duration,settings.artist,settings.title,settings.album,attempt,language,online,['audio','retrying','identifying','catalog'].includes(busy)]);
  const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant,settings.offset,settings.lines,settings.captionText]);
  const p=React.useMemo(()=>({...settings,plan,loaded,open:opening(settings)}),[settings,plan,loaded]);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
@@ -204,14 +204,15 @@ const shift=syncShift(audio.analysis,rows);
  const {artist}=id;setCredit(id.source);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
- setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:id.title.slice(0,90),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))
+ setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,album:base.album||'',title:id.title.slice(0,90),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))
  if(!reference&&(allow||online)&&(saved||base.source==='Metadados da faixa')){
- if(!artFile)await findArt(base,result.duration,false)
+ const resolved=await findArt(base,result.duration,!!artFile);
+ setP(x=>({...x,artist:resolved.artist||x.artist,title:resolved.title||x.title,album:resolved.album||base.album||'',year:resolved.year||x.year}));
  }else if(!reference&&(allow||online)){
  const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),allow,!!artFile);
  setCredit(detected.source);
  if(detected.artist!==artist||detected.title!==id.title){
- setP(x=>x.artist===artist&&x.title===id.title.slice(0,90)?{...x,title:detected.title,artist:detected.artist,year:detected.year||x.year}:x);
+ setP(x=>x.artist===artist&&x.title===id.title.slice(0,90)?{...x,title:detected.title,artist:detected.artist,album:detected.album||x.album,year:detected.year||x.year}:x);
  if(allow||online)retry(x=>x+1)
  }
  }
