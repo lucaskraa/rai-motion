@@ -40,6 +40,7 @@ export function paint(c,p,frame,cover){
  frame=clock.clipFrame
  }
  if(p.layout==="kinetic"||p.layout==="type")return editorial(c,p,frame,p.coverUrl?cover:null);
+ if(p.layout==="record")return rootsEdit(c,p,frame);
  if(p.layout!=="motion")return vinyl(c,p,frame,cover||photos.find(Boolean));
  const t=frame/p.fps,plan=p.plan||direct(p),i=Math.max(0,plan.findLastIndex(v=>v.at<=t)),shot=plan[i];
  const sig=signals(p.analysis,clipClock(p,frame).audioTime),beat=p.intensity*sig.beat;
@@ -87,4 +88,19 @@ function editorial(c,p,frame,cover){
  drawCaption(c,p,state,W*.5,H*.51,W*.85,H*.69);
  if(p.grain)film(c,W,H,frame);
  c.restore();
+}
+
+function rootsEdit(c,p,frame){
+ const W=c.canvas.width,H=c.canvas.height,z=Math.min(W,H),t=frame/p.fps,state=phraseState(p,frame),sig=signals(p.analysis,clipClock(p,frame).audioTime),natural=p.theme==='surf';
+ c.save();c.fillStyle=natural?'#e9e3d4':'#121713';c.fillRect(0,0,W,H);
+ if(state.stage!=='lyric'&&sig.beat>.52&&sig.bass>.48&&p.analysis){
+ c.fillStyle='#050505';c.fillRect(0,0,W,H);c.translate(W/2,H/2);const r=z*(.045+.045*sig.beat);c.fillStyle='#fff9e9';c.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4-Math.PI/2,rr=i%2?r*.22:r;c.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}c.closePath();c.fill();c.restore();return
+ }
+ if(natural){for(let j=0;j<4;j++){c.beginPath();c.moveTo(0,H);for(let x=0;x<=W;x+=W/100)c.lineTo(x,H*(.81+j*.045)+Math.sin(x/W*7+t*.65+j*.6)*z*.035);c.lineTo(W,H);c.closePath();c.fillStyle=['#a5b6a7','#829e96','#62857f','#466e6c'][j];c.fill()}}
+ if(state.stage==='lyric'){
+ const text=state.words.map(x=>x.value).join(' '),words=text.split(' '),rows=[];let line='';for(const word of words){if(line&&line.length+word.length>23){rows.push(line);line=word}else line+=(line?' ':'')+word}if(line)rows.push(line);
+ const size=Math.min(z*.115,H*.48/Math.max(1,rows.length));c.font='800 '+size+'px Condensed, sans-serif';c.textAlign='center';c.textBaseline='middle';const age=t-state.start;c.translate(W*.5,H*.47+z*.025*(1-ease(age/.25)));c.scale(1+.025*sig.beat,1+.025*sig.beat);
+ rows.forEach((row,i)=>{const colorful=!natural&&(state.i%4===2||state.repeat);if(colorful){const g=c.createLinearGradient(0,-size*.55,0,size*.55);g.addColorStop(0,'#e45543');g.addColorStop(.5,'#eac74b');g.addColorStop(1,'#65b36b');c.fillStyle=g}else c.fillStyle=natural?'#263c35':'#f5eee0';c.fillText(row,(0),(i-(rows.length-1)/2)*size*1.15,W*.84)})
+ }
+ c.restore()
 }
