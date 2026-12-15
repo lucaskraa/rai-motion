@@ -185,17 +185,17 @@ const shift=syncShift(audio.analysis,rows);
  const result=await upload(type,file);player.current?.pause();player.current?.seekTo(0);
  if(type==='audio'){
  note('');
- const reference=await matches(file);result.reference=reference;
+ const reference=await matches(file).catch(()=>false);result.reference=reference;
  const {start,duration}=highlight(result.analysis,result.duration);
  autoCut.current=!reference;cues.current=[];pastCuts.current=[];choose('60');
- const meta=await tags(file);result.meta=meta;
+ const meta=await tags(file).catch(()=>({}));result.meta=meta;
  if(reference){Object.assign(meta,referenceMetadata);meta.image=await jacket(result.url).catch(()=>null)}
  const at=Math.max(0,(result.duration-12)*.43);
  result.key=await vocalSamples(at,Math.min(result.duration,12)).then(audioKey).catch(()=>'');
  const saved=!reference&&recalled(result.key);
  const base={...(saved||identity(result.name,meta)),album:meta.album};
  let allow=soundID;
- if(!reference&&allow===null){
+ if(!reference&&allow===null&&!online){
  allow=window.confirm('Identificar música e buscar capa e letra sincronizada nesta aba?\n\nO AudD receberá até dois trechos de 12 segundos por música. Para completar dados ausentes, o app pode consultar Apple e LRCLIB com título, artista ou nome do arquivo. Cancelar mantém a importação local.');
  setSoundID(allow);setOnline(allow)
  }
@@ -264,8 +264,8 @@ const shift=syncShift(audio.analysis,rows);
  </nav>
  <main inert={rendering?"":undefined}>
  <aside className="left"><h2>Mídia e estilo</h2><div className="section"><h3>MÍDIA</h3>
- <input ref={audioInput} type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/>
- <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'MP3, WAV, M4A ou MP4'}</small></span><em>+</em></button>
+ <input ref={audioInput} type="file" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/>
+ <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'Áudio ou vídeo com som'}</small></span><em>+</em></button>
  <div className="recognition">
  {audio?<><b>{p.artist||'Artista não identificado'} · {p.title}</b>
  <small role="status">{busy==='retrying'?'Tentando outro trecho…':busy==='identifying'?'Consultando o AudD…':credit}</small>
