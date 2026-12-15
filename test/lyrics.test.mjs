@@ -111,3 +111,26 @@ test('Nenhum marcador de palavra, mesmo com tempos individuais',()=>{
  for(const f of [0,30])drawCaption(c,p,current(p,f),0,0,800,400);
  assert.deepEqual(seen,['SOL E MAR','SOL E MAR'])
 });
+import {opening} from '../src/opening.js';
+test('Abertura sempre antecede a voz e não remove áudio',()=>{
+ for(const fps of [30,60]){
+ const p={start:0,duration:12,fps,lines:[{time:0}],analysis:{beats:[],bpm:90}};
+ const o=opening(p);
+ assert.ok(o.first>2&&o.drop<o.first);
+ assert.equal(o.silent,o.leadFrames);assert.equal(o.frames-o.silent,12*fps);
+ const q=opening({...p,start:20});
+ assert.equal(q.silent,0);assert.ok(Math.abs(q.rawStart+q.lead-20)<.0001);
+ const song=opening({...p,lines:[{time:5}],analysis:{beats:[.1,1.71,2.4]}});
+ assert.equal(song.drop,1.71);assert.equal(song.leadFrames,0)
+ }
+});
+test('Não solta a última palavra e alterna destaques sem mudar a faixa',()=>{
+ const a={rate:1,beats:[],levels:Array.from({length:180},()=>[.5,.3,0])};
+ const rows=Array.from({length:45},(_,i)=>({time:i*4,text:'Uma frase inteira de sete palavras aqui'}));
+ const one=highlight(a,180,rows),two=highlight(a,180,rows,60,[one.start]);
+ assert.ok(Math.abs(one.start-two.start)>20);
+ for(const cut of [one,two]){
+ assert.ok(rows.some(l=>l.time===cut.start));
+ assert.ok(timed(rows,cut.start,cut.duration).every(l=>l.text===rows[0].text))
+ }
+});

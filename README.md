@@ -35,3 +35,6 @@ Seleção de destaque em torno de 30, 60 (padrão) ou 90 segundos, ou faixa inte
 
 ### 1.5
 A capa e o vinil só aparecem antes da primeira frase ou quando não há letra. Sem introdução instrumental, o texto tem prioridade desde o primeiro quadro. Depois da primeira entrada, intervalos recebem transições de luz e curvas inspiradas nos sulcos do vinil. Os quatro modelos aplicam movimento à frase inteira: repetição, pausa, energia e batidas determinam o efeito sem alterar o tempo do texto. Sem marcação de palavras ou barra de karaokê. A edição de referência mantém o mapa de tempos, com os novos efeitos por frase.
+
+### 1.6
+Abertura comum com capa, disco e agulha. O primeiro ataque adequado perto da descida define o contato; sem batida identificável há um tempo de referência. Se faltar introdução, a prévia e o MP4 ganham tempo antes do recorte, usando áudio anterior quando disponível e silêncio no restante. A prévia usa 2/3 da resolução por eixo; o MP4 mantém as dimensões do projeto. A seleção automática favorece frases inteiras e mudanças de seção; Outro destaque evita os últimos recortes. Não há garantia de identificação semântica de refrão. O áudio AAC é processado em blocos, com 128 kbps para mono e 192 kbps para estéreo.

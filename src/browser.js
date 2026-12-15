@@ -22,7 +22,7 @@ export async function upload(type,file){
 let registered=false;
 export async function encode(p,progress){
  const {Output,BufferTarget,Mp4OutputFormat,CanvasSource,AudioBufferSource,canEncodeAudio,canEncodeVideo}=await import('mediabunny');
- const [width,height]=dimensions(p.format),fps=p.fps,count=Math.round(p.duration*fps);
+ const [width,height]=dimensions(p.format),fps=p.fps,count=p.open?.frames??Math.round(p.duration*fps);
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d',{alpha:false});
  const bitrate=fps===60?20000000:14000000;
@@ -32,21 +32,40 @@ export async function encode(p,progress){
  let sound,clip;
  if(audio&&p.audioUrl){
  if(!registered&&!await canEncodeAudio('aac')){(await import('@mediabunny/aac-encoder')).registerAacEncoder();registered=true}
- sound=new AudioBufferSource({codec:'aac',bitrate:192000});out.addAudioTrack(sound);
- const rate=audio.sampleRate,offset=Math.round(rate*p.start);
+ sound=new AudioBufferSource({codec:'aac',bitrate:audio.numberOfChannels===1?128000:192000});out.addAudioTrack(sound);
+ const rate=audio.sampleRate,offset=Math.round(rate*(p.open?.rawStart??p.start));
  clip=new AudioBuffer({length:Math.round(count*rate/fps),sampleRate:rate,numberOfChannels:Math.min(2,audio.numberOfChannels)});
- for(let i=0;i<clip.numberOfChannels;i++)clip.copyToChannel(audio.getChannelData(i).subarray(offset,offset+clip.length),i);
+ for(let i=0;i<clip.numberOfChannels;i++)clip.copyToChannel(audio.getChannelData(i).subarray(Math.max(0,offset),offset+clip.length),i,Math.max(0,-offset));
  }
  await out.start();
  try{
- const soundtrack=sound?sound.add(clip).then(()=>sound.close()):Promise.resolve();
+ async function addSound(){
+ if(!sound)return;
+ const rate=clip.sampleRate;
+ for(let i=0;i<clip.length;i+=rate){
+ const part=new AudioBuffer({sampleRate:rate,length:Math.min(rate,clip.length-i),numberOfChannels:clip.numberOfChannels});
+ for(let ch=0;ch<part.numberOfChannels;ch++)part.copyToChannel(clip.getChannelData(ch).subarray(i,i+part.length),ch);
+ await sound.add(part)
+ }
+ }
+ let lastProgress=performance.now();
  const frames=async()=>{for(let i=0;i<count;i++){
  paint(ctx,p,i,cover);await video.add(i/fps,1/fps);
- if(i%5===0){progress(i/count);await new Promise(r=>setTimeout(r,0))}
- }video.close()};
- await Promise.all([soundtrack,frames()]);await out.finalize();
+ if(i%5===0){lastProgress=performance.now();progress(.99*i/count);await new Promise(r=>setTimeout(r,0))}
+ }};
+ let watchdog;
+ const protect=new Promise((_,reject)=>{
+ watchdog=setInterval(()=>{
+ if(performance.now()-lastProgress>60000)reject(Error('Exportação sem resposta. Tente um trecho menor ou 30 FPS.'))
+ },5000)
+ });
+ try{
+ await Promise.race([Promise.all([addSound(),frames()]),protect]);
+ progress(.999);
+ await Promise.race([out.finalize(),protect])
+ }finally{clearInterval(watchdog)}
  return URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));
- }catch(e){await out.cancel().catch(()=>{});throw e}
+ }catch(e){void out.cancel().catch(()=>{});throw e}
 }
 export async function vocalSamples(start,duration){
  const ctx=new OfflineAudioContext(1,Math.ceil(duration*16000),16000);

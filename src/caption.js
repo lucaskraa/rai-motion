@@ -80,10 +80,12 @@ export function drawCaption(c,p,cap,x,y,w,h,light=false){
  const alpha=(1-exit)*(.82+.18*enter);
  rows.forEach(({text},j)=>{
  const dir=j%2?-1:1;
+ const settle=clamp(age/(attack?.28:.36));
+ const bounce=attack?Math.sin(2*Math.PI*settle)*(1-settle)*.09:0;
  const delta=drive*(1-enter)*size;
- const dx=effect==='glide'?dir*delta*.34:effect==='echo'?-delta*.21:0;
+ const dx=attack?dir*delta*.18:effect==='glide'?dir*delta*.34:effect==='echo'?-delta*.21:0;
  const dy=(effect==='rise'?.32:effect==='unfold'?dir*.42:0)*delta;
- const baseline=(j-(count-1)/2)*size*1.24+dy-size*.16*exit;
+ const baseline=(j-(count-1)/2)*size*1.24+dy-size*.16*exit+size*bounce*drive;
  if((attack||effect==='echo')&&age<.42){
  const k=smooth(age/.42);c.lineWidth=Math.max(1,size*.009);c.strokeStyle=accent;
  c.globalAlpha=drive*(1-k)*.35*alpha;

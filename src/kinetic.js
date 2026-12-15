@@ -41,15 +41,15 @@ export function recordPose(t){
 export function sleeve(c,p,w,h,t,cover){
  const s=Math.min(w,h),wide=w>h*1.24;
  const ink='#191815',paper='#eee9dc',tone=({roots:'#e59542',surf:'#78b4c6',dub:'#e77666'})[p.theme]||paper;
- const a=ease(t/.8),pose=recordPose(t);
+ const a=ease(t/.8),drop=p.open?.drop??1.9,pose=recordPose(t*1.78/Math.min(1.78,drop));
  const r=wide?Math.min(s*.315,w*.132):Math.min(s*.245,h*.207);
  const x=wide?w*.72:w*.5,y=wide?h*.5:h*.309;
- const center=x-(cover?.62*r*pose.slide:0);
+ const center=x-.62*r*pose.slide;
  c.save();
  const bg=c.createLinearGradient(0,0,w,h);
  bg.addColorStop(0,'#faf7ef');bg.addColorStop(.68,paper);bg.addColorStop(1,'#d6cdbc');
  c.fillStyle=bg;c.fillRect(0,0,w,h);
- c.translate(center+(cover?1.46*r*pose.slide:0),y);
+ c.translate(center+1.46*r*pose.slide,y);
  c.imageSmoothingQuality='high';
  function disk(rad,color){c.fillStyle=color;c.beginPath();c.arc(0,0,rad,0,Math.PI*2);c.fill()}
  c.shadowColor='#180f0844';c.shadowBlur=s*.034;c.shadowOffsetY=s*.018;disk(r,ink);c.shadowColor='transparent';
@@ -64,6 +64,8 @@ export function sleeve(c,p,w,h,t,cover){
  else{write(c,'RAI',0,-r*.147,r*.167,r*.47,ink);write(c,'M O T I O N',0,r*.13,r*.056,r*.47,ink)}
  disk(r*.034,'#0e0d0e');disk(r*.019,paper);c.restore();c.restore();
  if(cover)jacketArt(c,cover,center,y,r*2.04,t);
+ else fallbackJacket(c,p,center,y,r*2.04,tone);
+ arm(c,x+.84*r,y,r,t,drop);
  c.save();c.textAlign=wide?'left':'center';
  const left=wide?w*.056:w*.5,top=wide?h*.5:h*.76,span=wide?w*.405:w*.825;
  const words=(p.title||'RAI MOTION').toUpperCase().split(/\s+/);
@@ -84,7 +86,7 @@ export function sleeve(c,p,w,h,t,cover){
 
 function jacketArt(c,cover,x,y,d,t){
  const m=Math.min(cover.width,cover.height);
- c.save();c.translate(Math.round(x),Math.round(y));
+ c.save();c.translate(x,y);
  c.shadowColor='#1d150e45';c.shadowBlur=d*.051;c.shadowOffsetY=d*.026;
  c.fillStyle='#3e362b';c.fillRect(-d/2,-d/2,d,d+d*.004);
  c.shadowColor='transparent';
@@ -93,5 +95,45 @@ function jacketArt(c,cover,x,y,d,t){
  const sheen=c.createLinearGradient(-d/2,0,d/2,0);
  for(const [at,color] of [[0,'#0003'],[.006,'#fff3'],[.015,'#0001'],[.025,'#fff1'],[.17,'#fff0'],[.98,'#0000'],[1,'#0002']])sheen.addColorStop(at,color);
  c.fillStyle=sheen;c.fillRect(-d/2,-d/2,d,d);
+ c.restore()
+}
+
+// The pivot is fixed to the deck. Only the arm swings and lowers.
+function arm(c,x,y,r,time,drop){
+ const u=clamp((time-drop+.77)/.69),v=u*u*(3-2*u);
+ const down=ease((time-drop+.105)/.105);
+ c.save();c.translate(x+r*.855,y-r*1.185);c.scale(r,r);
+ c.lineCap='round';c.lineJoin='round';
+ function disc(radius,color){
+ c.fillStyle=color;c.beginPath();c.arc(0,0,radius,0,2*Math.PI);c.fill()
+ }
+ c.shadowColor='#160f0740';c.shadowBlur=r*.036;c.shadowOffsetY=r*.026;
+ disc(.135,'#29282a');c.shadowColor='transparent';disc(.106,'#8b8986');disc(.088,'#1e1d1c');
+ c.rotate(.196*v-.12);
+ const bar=(width,color)=>{
+ c.beginPath();c.moveTo(0,-.142);c.lineTo(0,.66);c.quadraticCurveTo(0,.74,-.064,.802);c.lineTo(-.168,.91);c.lineWidth=width;c.strokeStyle=color;c.stroke()
+ };
+ c.shadowColor='#0008';c.shadowOffsetY=r*(.018+.045*(1-down));c.shadowBlur=r*.025;
+ bar(.056,'#17171b');c.shadowColor='transparent';bar(.038,'#9f9f9e');bar(.014,'#f2f2ec');
+ c.fillStyle='#242527';c.fillRect(-.07,-.195,.14,.116);
+ disc(.067,'#c9c8c5');disc(.036,'#333234');disc(.012,'#e6e0d4');
+ c.translate(-.16,.901);c.rotate(.696);
+ c.scale(1+.1*(1-down),1+.1*(1-down));
+ c.shadowColor='#0009';c.shadowOffsetY=r*(.012+.065*(1-down));c.shadowBlur=r*.023;
+ c.fillStyle='#161619';c.fillRect(-.061,-.09,.122,.245);
+ c.shadowColor='transparent';c.fillStyle='#535456';c.fillRect(-.043,-.06,.086,.11);
+ c.fillStyle='#e17545';c.fillRect(-.053,.097,.106,.057);
+ c.restore()
+}
+function fallbackJacket(c,p,x,y,d,tone){
+ c.save();c.translate(x,y);
+ c.shadowColor='#241a1138';c.shadowBlur=d*.046;c.shadowOffsetY=d*.024;
+ c.fillStyle='#242423';c.fillRect(-d/2,-d/2,d,d);c.shadowColor='transparent';
+ c.beginPath();c.rect(-d/2,-d/2,d,d);c.clip();
+ for(let j=0;j<22;j++){
+ c.strokeStyle=tone;c.lineWidth=d*.007;c.beginPath();
+ c.ellipse(-d*.09,d*.18,d*(.25+j*.019),d*(.14+j*.019),-.61,0,Math.PI*2);c.stroke()
+ }
+ write(c,(p.artist||p.title).toUpperCase(),0,-d*.353,d*.104,d*.83,'#faf6ed');
  c.restore()
 }

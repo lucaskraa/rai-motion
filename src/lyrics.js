@@ -22,30 +22,43 @@ export function phrases(chunks,duration){
  return rows.map((row,i)=>({...row,end:Math.min(duration,rows[i+1]?.time??duration,row.end+.4)}))
 }
 // Pick a strong phrase-sized excerpt instead of always starting at the intro.
-export function excerpt(a,total,d){
- let best=-1,start=0;
+export function excerpt(a,total,d,avoid=[]){
+ let best=-Infinity,start=0;
  for(let sec=0;sec<=total-d;sec+=1){
  const rows=a.levels.slice(Math.floor(sec*a.rate),Math.ceil((sec+d)*a.rate));
  let energy=0,diff=0,density=0;
  rows.forEach((r,i)=>{energy+=r[0];diff+=Math.abs(r[0]-(rows[i-1]?.[0]??r[0]));density+=r[2]});
- const score=(energy+diff*.65)/rows.length+.12*Math.min(2,density/d);
+ const score=(energy+diff*.65)/rows.length+.12*Math.min(2,density/d)-avoid.reduce((n,x)=>n+2*Math.max(0,1-Math.abs(x-sec)/(d*.63)),0);
  if(score>best){best=score;start=sec}
  }
  return a.beats.find(t=>t>=start&&t<=start+.65&&t+d<=total)??start
 }
 export function timed(rows,start,duration){
- return phrases(rows.flatMap((l,i)=>{
+ const blocks=[];
+ rows.forEach((l,i)=>{
  const end=Math.min(l.end??l.time+4.5,rows[i+1]?.time??Infinity);
- if(end<=start||l.time>=start+duration)return [];
+ if(end<=start||l.time>=start+duration)return;
  const text=l.text.replace(/<\d+:\d+(?:\.\d+)?>/g,'').replace(/^[♪♫\s]+|[♪♫\s]+$/g,'').trim();
- if(!text||/^\[.*\]$/.test(text))return [];
+ if(!text||/^\[.*\]$/.test(text))return;
  const parts=text.split(/\s+/),unit=(end-l.time)/parts.reduce((n,x)=>n+x.length+2,0);
  let cursor=l.time;
- return parts.flatMap((text,k)=>{
- const at=cursor;cursor+=unit*(text.length+2);
- return cursor<=start?[]:[{text,boundary:k===0||parts.length===7&&k===4,timestamp:[Math.max(0,at-start),cursor-start]}]
- })
- }),duration)
+ const words=parts.flatMap(value=>{
+ const at=cursor;cursor+=unit*(value.length+2);
+ return cursor<=start+1e-6||at>=start+duration?[]:[{value,at:Math.max(0,at-start),end:Math.min(duration,cursor-start)}]
+ });
+ // Keep a real lyric line together. Only split unusually long lines at a breath.
+ while(words.length){
+ let take=words.length;
+ if(take>11||words.map(q=>q.value).join(' ').length>65){
+ const mid=Math.min(9,Math.ceil(take/2));
+ const stop=words.slice(0,mid+1).findIndex((w,k)=>k>=mid-3&&/[,;:.!?]$/.test(w.value));
+ take=stop>=0?stop+1:mid
+ }
+ const group=words.splice(0,take);
+ blocks.push({time:group[0].at,end:group.at(-1).end,text:group.map(q=>q.value).join(' '),words:group})
+ }
+ });
+ return blocks
 }
 export function suspicious(chunks,duration){
  const words=chunks.map(q=>q.text).join(' ').toLowerCase().replace(/[^\p{L} ]/gu,'').split(/\s+/);
@@ -108,33 +121,44 @@ export function subtitleRows(text){
 }
 
 // Prefer repeated hooks with a vocal entrance, dynamics and a clean phrase ending.
-export function highlight(a,total,rows=[],target=60){
+export function highlight(a,total,rows=[],target=60,avoid=[]){
  const d=Math.min(total,target);
  if(total<=target+3)return {start:0,duration:total};
  const cues=rows.filter(r=>r.time>=0&&r.time<total&&r.text?.trim());
- if(cues.length<2)return {start:excerpt(a,total,d),duration:d};
+ if(cues.length<2)return {start:excerpt(a,total,d,avoid),duration:d};
  const counts=new Map(),key=r=>norm(r.text);
  for(const r of cues)counts.set(key(r),1+(counts.get(key(r))||0));
  let best=-Infinity,winner;
  for(let i=0;i<cues.length;i++){
- const start=Math.max(0,cues[i].time-.18);
+ const start=cues[i].time;
  if(total-start<d*.85)continue;
- const boundary=cues.filter(r=>r.time-start>=d*.9&&r.time-start<=d+3)
- .sort((a,b)=>Math.abs(a.time-start-d)-Math.abs(b.time-start-d))[0];
- const end=Math.min(total,boundary?boundary.time-.035:start+d);
+ const beginsSection=j=>j===0||cues[j].time-(cues[j-1].end??cues[j-1].time+3.3)>.5||/[.!?…]$/.test(cues[j-1].text);
+ const hook=j=>counts.get(key(cues[j]))>1;
+ const cutCost=j=>Math.abs(cues[j].time-start-d)/d+(beginsSection(j)?0:.068)+(hook(j)&&hook(j-1)?.13:0);
+ const options=[];
+ for(let j=i+1;j<cues.length&&cues[j].time<=start+d*1.15;j++){
+ if(cues[j].time>=start+d*.82)options.push(j)
+ }
+ const boundary=options.sort((a,b)=>cutCost(a)-cutCost(b))[0];
+ if(boundary==null&&total-start>d*1.16)continue;
+ const end=boundary!=null?cues[boundary].time-.015:total;
  const duration=end-start;
  const span=cues.slice(i).filter(r=>r.time<end);
  const hooks=span.filter(r=>counts.get(key(r))>1).length;
  const data=a.levels.slice(Math.floor(start*a.rate),Math.ceil(end*a.rate));
  let energy=0,change=0,beats=0;
  data.forEach((v,j)=>{energy+=v[0];change+=Math.abs(v[0]-(data[j-1]?.[0]||0));beats+=v[2]});
- const score=(energy+change*1.7)/(data.length||1)+.18*Math.min(1,beats/duration)+
+ const previousPenalty=avoid.reduce((n,x)=>n+3*Math.max(0,1-Math.abs(x-start)/(d*.63)),0);
+ const hookStart=hook(i)&&(i===0||!hook(i-1)||beginsSection(i));
+ const complete=beginsSection(i)&&!/^([,;]|e |mas |que |and |but |cause |or |porque )/i.test(cues[i].text);
+ const score=(complete?.24:0)+(hookStart?.28:0)+(boundary!=null&&beginsSection(boundary)?.12:0)-previousPenalty+
+ (energy+change*1.7)/(data.length||1)+.18*Math.min(1,beats/duration)+
  .4*Math.min(1,span.length*3/duration)+.25*hooks/span.length+
  (counts.get(key(cues[i]))>1?.14:0)+(i===0||cues[i].time-cues[i-1].time>3.4?.09:0)-
  Math.abs(duration-d)/d;
  if(score>best){best=score;winner={start,duration}}
  }
- return winner||{start:excerpt(a,total,d),duration:d}
+ return winner||{start:excerpt(a,total,d,avoid),duration:d}
 }
 
 // Conservative correction only when many independent lyric starts agree
