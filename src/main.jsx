@@ -46,9 +46,9 @@ function App(){
  const [soundID,setSoundID]=useState(null),[token,setToken]=useState(''),[credit,setCredit]=useState('');
  const [artNote,note]=useState('');
  async function findArt(info,duration,keep){
- if(keep)return info;
  setBusy('art');note('Buscando arte do álbum…');
  async function apply(images){
+ if(keep)return true;
  if(!images?.length)return false;
  try{
  const high=images.find(u=>u.includes('1200x1200'));
@@ -57,10 +57,10 @@ function App(){
  setP(x=>({...x,coverUrl:img.url,coverId:img.id}));setCover('Capa do álbum');note('Capa encontrada');return true
  }catch{return false}
  }
- if(await apply(info.images))return info;
+ if(info.images?.length&&await apply(info.images))return info;
  const item=await storeMatch(info,duration).catch(()=>null);
  if(!await apply(item?.images))note('Capa não encontrada. Confira artista e faixa ou importe uma imagem.');
- return item&&(!info.artist||info.source==='Nome do arquivo · confira')?item:info
+ return item?{...info,...item}:info
  }
  async function identify(base,duration,start,bySound,keep){
  let info=base;
@@ -105,7 +105,7 @@ function App(){
  const [voice,setVoice]=useState(''),[attempt,retry]=useState(0),[listening,setListening]=useState(false);
  useEffect(()=>{
  if(!audio)return;
- if(busy==='audio'||busy==='retrying'||busy==='identifying'||busy==='catalog')return;
+ if(busy==='audio'||busy==='retrying'||busy==='identifying'||busy==='catalog'||busy==='art')return;
  let closed=false,worker,timeout;const controller=new AbortController();
  const finish=(msg)=>{if(closed)return;clearTimeout(timeout);worker?.terminate();pending.current=true;setListening(false);setVoice(msg)};
  pending.current=false;setListening(true);setVoice('Preparando letra automática…');
@@ -173,7 +173,7 @@ const shift=syncShift(audio.analysis,rows);
  }catch{finish('Não foi possível processar a voz.')}
  },500);
  return ()=>{closed=true;controller.abort();clearTimeout(timer);clearTimeout(timeout);worker?.terminate()}
- },[audio,settings.start,settings.duration,settings.artist,settings.title,settings.album,attempt,language,online,['audio','retrying','identifying','catalog'].includes(busy)]);
+ },[audio,settings.start,settings.duration,settings.artist,settings.title,settings.album,attempt,language,online,['audio','retrying','identifying','catalog','art'].includes(busy)]);
  const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant,settings.offset,settings.lines,settings.captionText]);
  const p=React.useMemo(()=>({...settings,plan,loaded,open:opening(settings)}),[settings,plan,loaded]);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
@@ -194,7 +194,7 @@ const shift=syncShift(audio.analysis,rows);
  const sample=await vocalSamples(at,Math.min(result.duration,12)).catch(()=>null);
  result.key=sample?await audioKey(sample).catch(()=>''):'';result.fp=sample?fingerprint(sample):'';
  const saved=!reference&&(recalled(result.key)||recallFingerprint(result.fp));
- const base={...(saved||identity(result.name,meta)),album:meta.album};
+ const base={...(saved||identity(file.name||result.name,meta)),album:meta.album};
  let allow=soundID;
  if(!reference&&allow===null&&!online){
  allow=window.confirm('Identificar música e buscar capa e letra sincronizada nesta aba?\n\nO AudD receberá até dois trechos de 12 segundos por música. Para completar dados ausentes, o app pode consultar Apple e LRCLIB com título, artista ou nome do arquivo. Cancelar mantém a importação local.');
@@ -211,7 +211,7 @@ const shift=syncShift(audio.analysis,rows);
  }else if(!reference&&(allow||online)){
  const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),allow,!!artFile);
  setCredit(detected.source);
- if(detected.artist!==artist||detected.title!==id.title){
+ if(detected.artist!==artist||detected.title!==id.title||detected.album){
  setP(x=>x.artist===artist&&x.title===id.title.slice(0,90)?{...x,title:detected.title,artist:detected.artist,album:detected.album||x.album,year:detected.year||x.year}:x);
  if(allow||online)retry(x=>x+1)
  }
