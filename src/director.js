@@ -42,7 +42,7 @@ export function direct(p){
  if(!vocal&&i&&mode===0)mode=drive>.47?2:7;
  if(i&&photo===plan.at(-1).photo)photo=pool.find(n=>n!==photo);
  const pan=(seed%5-2)/2,zoom=.04+.14*drive+.04*Math.abs(rise);
- plan.push({at:t,end,photo,drive,mode,pan,zoom,rise,name:vocal?'Voz':({0:'Abertura',2:'Player',3:'Zoom',5:'Letra',7:'Foto',8:'Final'})[mode]});
+ plan.push({at:t,end,photo,drive,mode,pan,zoom,rise,name:vocal?'Voz':({0:'Abertura',2:'Grave',3:'Impulso',5:'Letra',7:'Foto',8:'Final'})[mode]});
  t=end;
  }
  return plan
