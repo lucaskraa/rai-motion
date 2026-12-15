@@ -8,10 +8,10 @@ function write(c,text,x,y,size,width,color,font='Condensed, sans-serif'){
 export function kinetic(c,p,frame,cover){
  const w=c.canvas.width,h=c.canvas.height,state=phraseState(p,frame);
  c.save();c.textAlign='center';c.textBaseline='middle';
- if(state.stage==='intro'){
+ if(state.stage==='intro'&&!p.open){
  sleeve(c,p,w,h,frame/p.fps,cover)
  }else{
- const paper=Math.floor(state.i/4)%2===0;
+ const paper=false;
  atmosphere(c,p,state,w,h,paper);interlude(c,p,state,w,h,paper);
  drawCaption(c,p,state,w*.5,h*.5,w*.814,h*.705,paper)
  }
