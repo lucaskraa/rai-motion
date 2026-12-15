@@ -48,3 +48,10 @@ export async function encode(p,progress){
  return URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));
  }catch(e){await out.cancel().catch(()=>{});throw e}
 }
+export async function vocalSamples(start,duration){
+ const ctx=new OfflineAudioContext(1,Math.ceil(duration*16000),16000);
+ const source=ctx.createBufferSource();source.buffer=audio;
+ const filter=ctx.createBiquadFilter();filter.type='highpass';filter.frequency.value=115;
+ source.connect(filter).connect(ctx.destination);source.start(0,start,duration);
+ return (await ctx.startRendering()).getChannelData(0).slice();
+}

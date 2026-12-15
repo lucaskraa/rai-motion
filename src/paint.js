@@ -21,9 +21,9 @@ function film(c,W,H,frame){
  c.save();c.translate(-frame*17%180,-frame*7%180);c.fillStyle=c.createPattern(grain,'repeat');c.fillRect(0,0,W+180,H+180);c.restore()
 }
 function drift(c,img,W,H,u,shot,beat){
- const z=1.045+(.05+.11*shot.drive)*(shot.photo%2?u:1-u)+beat*.008;
+ const z=1.045+shot.zoom*(shot.photo%2?u:1-u)+beat*.008;
  const d=Math.min(img.width/W,img.height/H)/z;
- const x=(img.width-W*d)*(.38+.24*(shot.photo%2?u:1-u));
+ const x=(img.width-W*d)*(.5+shot.pan*.68*(u-.5));
  c.drawImage(img,x,(img.height-H*d)*.5,W*d,H*d,0,0,W,H)
 }
 // Project a textured plane in narrow strips so the far edge recedes.
@@ -43,7 +43,7 @@ export function paint(c,p,frame,cover){
  const sig=signals(p.analysis,p.start+t),beat=p.intensity*sig.beat;
  const [a,b]=({roots:['#8bffae','#fc629e'],surf:['#64f5ff','#437afa'],dub:['#c59aff','#f546c6']})[p.theme];
  const bg=photos[shot.photo]||photos.find(Boolean)||cover,img=cover||bg,W=c.canvas.width,H=c.canvas.height,wide=W>H,S=Math.min(W,H),cx=W/2,cy=H/2;
- const captions=parseCaptions(p.captionText),line=captions.filter(v=>v.time<=t).at(-1);
+ const captions=p.lines?.length?p.lines:parseCaptions(p.captionText),line=captions.findLast(v=>v.time<=t&&t<(v.end??v.time+4));
  const words=(line?.text||p.title||'RAI MOTION').trim().split(/\s+/);
  c.save();c.fillStyle='#09090e';c.fillRect(0,0,W,H);
  if(!bg){c.fillStyle='white';c.font='38px Arial';c.fillText(p.loaded?'Importe uma capa para continuar':'Carregando fotos…',60,100);c.restore();return}
@@ -51,18 +51,36 @@ export function paint(c,p,frame,cover){
  if(prior&&u<.35){drift(c,prior,W,H,1,plan[i-1],0);c.globalAlpha=clamp((t-shot.at)/(.47-.38*shot.drive))}
  drift(c,bg,W,H,u,shot,beat);c.globalAlpha=1;
  const shade=c.createLinearGradient(0,0,0,H);shade.addColorStop(0,'#070a1026');shade.addColorStop(.45,'#090a1108');shade.addColorStop(1,'#050812cd');box(c,0,0,W,H,0,shade);
- if(idx===0||idx===7){
+ if(line){
+ const big=idx===5||shot.drive>.61;
+ const active=line.words?.findLastIndex(w=>w.at<=t)??Math.floor((t-line.time)*3.2);
+ const n=Math.min(words.length,Math.max(1,active+1));
+ const hot=line.words?.[n-1],phase=clamp((t-(hot?.at??line.time))/.18);
+ const size=Math.min(W*(big?.115:.079),H*(big?.145:.082));
+ const color=shot.photo===5?'#ffdf9c':a;
+ c.save();c.shadowColor='#050508bb';c.shadowBlur=16;
+ if(big){
+ box(c,0,0,W,H,0,'#05061050');
+ const start=Math.floor((n-1)/3)*3;
+ const anchor=shot.pan<0?W*.92:W*.08;
+ c.textAlign=shot.pan<0?'right':'left';
+ words.slice(start,n).forEach((w,j)=>{
+ const emphasis=j===n-start-1;
+ const y=H*.38+j*size*1.06+(emphasis?size*.12*(1-ease(phase)):0);
+ txt(c,emphasis?w:w.toUpperCase(),anchor,y,size*(emphasis?1.05:1),W*.84,emphasis?color:'#fffdf6',emphasis?'italic 700':'900',emphasis?'Georgia':'Arial')
+ });
+ }else{
+ c.textAlign='center';
+ const phrase=words.slice(0,n).join(' ');
+ txt(c,phrase,cx,H*.79+8*(1-ease(phase)),size,W*.86,'#fffaf0','italic 700','Georgia');
+ }
+ c.restore()
+ }else if(idx===0||idx===7||idx===5){
  c.save();c.shadowColor='#0008';c.shadowBlur=18;
  const baseline=H*.82+(1-enter)*24;
- txt(c,idx===0?p.title:line?.text||p.artist,W*.065,baseline,S*(idx===0?.114:.076),W*.87,'#fffdf5','italic 700','Georgia');
+ txt(c,idx===0?p.title:'',W*.065,baseline,S*(idx===0?.114:.076),W*.87,'#fffdf5','italic 700','Georgia');
  if(idx===0)txt(c,p.artist.toUpperCase(),W*.068,baseline+S*.064,S*.032,W*.82,'#fffdf5','600');
  c.restore()
- }else if(idx===5){
- box(c,0,0,W,H,0,'#080a1155');
- const count=Math.max(1,Math.ceil(u*1.55*words.length));
- const rows=[];for(const word of words.slice(0,count)){if(!rows.length||rows.at(-1).length+word.length>(wide?12:8))rows.push(word);else rows[rows.length-1]+=' '+word}
- const size=Math.min(W*.19,H*.76/Math.max(3,rows.length));rows.forEach((s,i)=>{let last=i===rows.length-1&&count>=words.length;
- txt(c,last?s:s.toUpperCase(),W*.065,H*.2+(i+.6)*size,size*(1+.035*beat),W*.87,last?b:'white',last?'italic 900':'900',last?'Georgia':'Arial')})
  }else{
  card??=document.createElement('canvas');
  const compact=idx===2||idx===8,full=idx===3,bubble=idx===6,solo=idx===7;
@@ -86,9 +104,6 @@ export function paint(c,p,frame,cover){
  }
  const width=(compact?.72:solo?.72:wide?1.28:.86)*S*(.92+.08*enter+.012*beat)*(full?1+.26*u*u:1);
  plane(c,card,cx,cy+(1-enter)*S*.14,width,full?-.04-.18*u:idx===4?.09*u:.09*(1-enter)-.03,full?-.68*u:idx===4?.65*Math.sin(u*2):.55*(1-enter)+.12*Math.cos(t));
- }
- if(line&&![5,7].includes(idx)){
- c.textAlign='center';c.shadowColor='#000';c.shadowBlur=10;txt(c,line.text,cx,H*.935,S*.045,W*.88,'white','600')
  }
  if(p.grain)film(c,W,H,frame);
  c.restore()

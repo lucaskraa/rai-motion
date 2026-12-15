@@ -2,7 +2,8 @@ import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Player} from '@remotion/player';
 import {Audio,useCurrentFrame,useVideoConfig} from 'remotion';
-import {upload,art,encode} from './browser.js';
+import {phrases,excerpt} from './lyrics.js';
+import {upload,art,encode,vocalSamples} from './browser.js';
 import {paint} from './paint.js';
 import {initial,palettes,dimensions} from './model.js';
 import './style.css';
@@ -17,7 +18,38 @@ function App(){
  const [settings,setP]=useState(initial),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const [loaded,setLoaded]=useState(false);
  useEffect(()=>{ready.then(()=>setLoaded(true))},[]);
- const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant]);
+ const [language,setLanguage]=useState('portuguese');
+ const [voice,setVoice]=useState(''),[attempt,retry]=useState(0),[listening,setListening]=useState(false);
+ useEffect(()=>{
+ if(!audio)return;
+ let closed=false,worker,timeout;
+ const finish=(msg)=>{if(closed)return;clearTimeout(timeout);worker?.terminate();setListening(false);setVoice(msg)};
+ setListening(true);setVoice('Preparando letra automática…');
+ setP(x=>({...x,lines:[],captionText:''}));
+ const timer=setTimeout(async()=>{
+ try{
+ const samples=await vocalSamples(settings.start,settings.duration);
+ if(closed)return;
+ worker=new Worker('./voice-v5.js',{type:'module'});
+ timeout=setTimeout(()=>finish('A IA demorou demais. Tente de novo ou use o campo manual.'),240000);
+ worker.onerror=()=>finish('Não foi possível iniciar a IA.');
+ worker.onmessage=({data})=>{
+ if(closed)return;
+ if(data.status){setVoice(data.status);return}
+ if(data.error){console.warn(data.error);finish('Falha ao carregar ou executar o reconhecimento. Confira a conexão.');return}
+ const lines=phrases(data.chunks,settings.duration);
+ if(lines.length){
+ setP(x=>({...x,lines,captionText:lines.map(l=>l.time.toFixed(2)+' | '+l.text).join('\n')}));
+ player.current?.seekTo(0)
+ }
+ finish(lines.length?'Letra gerada · '+lines.length+' frases. Revise antes de exportar.':'Nenhuma frase reconhecida. A montagem continua sem letra.');
+ };
+ worker.postMessage({samples,language},[samples.buffer]);
+ }catch{finish('Não foi possível processar a voz.')}
+ },500);
+ return ()=>{closed=true;clearTimeout(timer);clearTimeout(timeout);worker?.terminate()}
+ },[audio,settings.start,settings.duration,attempt,language]);
+ const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant,settings.lines,settings.captionText]);
  const p=React.useMemo(()=>({...settings,plan,loaded}),[settings,plan,loaded]);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
  useEffect(()=>{setJob(null)},[settings]);
@@ -26,11 +58,15 @@ function App(){
  useEffect(()=>{const ref=player.current;if(!ref)return;const time=({detail})=>setFrame(detail.frame),play=()=>setPlaying(true),pause=()=>setPlaying(false);ref.addEventListener('frameupdate',time);ref.addEventListener('play',play);ref.addEventListener('pause',pause);return()=>{ref.removeEventListener('frameupdate',time);ref.removeEventListener('play',play);ref.removeEventListener('pause',pause)}},[]);
  const load=async(type,file)=>{if(!file)return;setBusy(type);setError('');setJob(null);try{
  const result=await upload(type,file);player.current?.pause();player.current?.seekTo(0);
- if(type==='audio'){setAudio(result);setP(x=>({...x,layout:"motion",variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start:0,duration:Math.min(x.duration,result.duration),title:x.title==='Late Tide'?result.name.replace(/\.[^.]+$/,'').slice(0,60):x.title}))}
+ if(type==='audio'){
+ const duration=Math.min(24,result.duration),start=excerpt(result.analysis,result.duration,duration);
+ const parts=result.name.replace(/\.[^.]+$/,'').split(/\s+[-–—]\s+/);
+ const artist=parts.length>1?parts.shift():'';
+ setAudio(result);setP(x=>({...x,layout:'motion',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:parts.join(' – ').slice(0,60),captionText:'',lines:[],theme:result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))}
  else{setCover(file.name);setP(x=>({...x,coverId:result.id,coverUrl:result.url}))}
  }catch(e){setError(e.message)}finally{setBusy('')}};
  const changeStart=v=>setP(x=>({...x,start:v,duration:Math.min(x.duration,Math.max(1,(audio?.duration??60)-v))}));
- const render=async()=>{setError('');setJob({status:'rendering',progress:0});player.current?.pause();try{
+ const render=async()=>{if(listening&&!confirm('A letra ainda está em processamento. Exportar agora sem ela?'))return;setError('');setJob({status:'rendering',progress:0});player.current?.pause();try{
  const url=await encode(p,progress=>setJob({status:'rendering',progress}));setJob({status:'done',url});
  }catch(e){setError(e.message);setJob(null)}};
  useEffect(()=>()=>{if(job?.url)URL.revokeObjectURL(job.url)},[job?.url]);
@@ -42,8 +78,9 @@ function App(){
  <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">{p.title} <span className="live-dot"/> Local</span><button className="primary" disabled={blocked||!loaded} onClick={render}>{job?.status==='rendering'?'Renderizando…':'Exportar MP4 ↗'}</button></header>
  <main inert={job?.status==="rendering"?"":undefined}>
  <aside className="left"><h2>Mídia e estilo</h2><div className="section"><h3>MÍDIA</h3>
- <input ref={audioInput} type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden onChange={e=>load('audio',e.target.files[0])}/>
+ <input ref={audioInput} type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/>
  <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'MP3, WAV, M4A'}</small></span><em>+</em></button>
+ <label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option></select></label><div className="ai" role="status">{audio?voice:'Ao importar, o editor escolhe o trecho, monta as cenas e tenta transcrever a voz. A primeira vez baixa cerca de 65 MB.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>Refazer letra</button>}</div>
  <input ref={coverInput} type="file" accept="image/*" hidden onChange={e=>load('cover',e.target.files[0])}/>
  <button disabled={blocked} className="media" onClick={()=>coverInput.current.click()}>{p.coverUrl?<img className="thumb" src={p.coverUrl}/>:<span className="media-icon">▧</span>}<span><b>{busy==='cover'?'Importando…':cover||'Importar capa'}</b><small>JPG, PNG, WEBP</small></span><em>+</em></button>
  </div><div className="section"><h3>IDENTIDADE</h3><label>Faixa<input value={p.title} maxLength={60} onChange={e=>set('title',e.target.value)}/></label><label>Artista<input value={p.artist} maxLength={60} onChange={e=>set('artist',e.target.value)}/></label></div>
@@ -57,8 +94,8 @@ function App(){
  <aside className="right"><h2>Inspetor</h2><div className="section"><h3>COMPOSIÇÃO</h3><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Modelo<select value={p.layout} onChange={e=>set('layout',e.target.value)}><option value="motion">Montagem musical</option><option value="record">Vinil 3D</option><option value="type">Tipografia cinética</option></select></label><label>Quadros por segundo<select value={p.fps} onChange={e=>set('fps',+e.target.value)}><option>30</option><option>60</option></select></label></div>
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
- <div className="section"><h3>LETRAS / FRASES</h3><textarea rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>set('captionText',e.target.value)}/><small>Use segundos do recorte. Sem frases, o vídeo mostra o título e o artista.</small></div></aside>
- </main><footer><span>RAI MOTION · v0.4</span><span>Processamento no navegador</span></footer>
+ <div className="section"><h3>LETRA AUTOMÁTICA</h3><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
+ </main><footer><span>RAI MOTION · v0.5</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);
