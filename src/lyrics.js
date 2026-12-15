@@ -95,6 +95,13 @@ export function bestLyrics(list,p,duration){
 const searches=new Map();
 export async function lookup(p,duration,signal){
  const title=song(p.title),artist=lead(p.artist);
+ if(!title||!artist)return [];
+ try{
+ const params=new URLSearchParams({track_name:title,artist_name:artist,duration:String(Math.round(duration))});
+ if(p.album)params.set('album_name',p.album);
+ const r=await fetch('https://lrclib.net/api/get?'+params,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+ if(r.ok){const match=bestLyrics([await r.json()],p,duration);if(match){const rows=lrc(match.syncedLyrics);if(rows.length)return rows}}
+ }catch(error){if(signal?.aborted)throw error}
  for(const query of [{track_name:title,artist_name:artist},{q:artist+' '+title}]){
  const params=String(new URLSearchParams(query));
  let list=searches.get(params);
@@ -105,7 +112,7 @@ export async function lookup(p,duration,signal){
  list=await r.json();
  if(!Array.isArray(list))continue;
  if(searches.size>=12)searches.delete(searches.keys().next().value);
- searches.set(params,list)
+ if(list.length)searches.set(params,list)
  }catch(error){
  if(signal?.aborted)throw error;
  continue
