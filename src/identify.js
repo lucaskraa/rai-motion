@@ -63,11 +63,11 @@ export function coverLinks(hit){
 
 export function matchStore(items,info,duration){
  const name=s=>clean((s||'').replace(/\s*[(\[](?:(?:feat|ft)\.? |(?:\d+ )?remaster).*?[)\]]/ig,''));
- const artist=name(info.artist),title=name(info.title);
+ const artist=name(info.artist),title=name(info.title),combined=[artist,title].filter(Boolean).join(' ');
  const results=items.filter(v=>{
  const a=name(v.artistName),t=name(v.trackName);
- if(!a||!t||!v.artworkUrl100)return false;
- if(artist)return (a===artist&&t===title)||(a===title&&t===artist);
+ if(!a||!t)return false;
+ if(artist)return (a===artist&&t===title)||(a===title&&t===artist)||(Math.abs(v.trackTimeMillis/1000-duration)<3&&(combined===a+' '+t||combined===t+' '+a));
  return (a+' '+t===title||t+' '+a===title)||(t===title&&Math.abs(v.trackTimeMillis/1000-duration)<3)
  });
  if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
@@ -77,7 +77,7 @@ export function matchStore(items,info,duration){
  const album=clean(info.album);
  const same=album?pool.filter(v=>clean(v.collectionName)===album):[];
  const best=[...(same.length?same:pool)].sort((a,b)=>distance(a)-distance(b))[0];
- return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',album:best.collectionName,year:best.releaseDate?.slice(0,4),images:[best.artworkUrl100.replace('100x100','1200x1200'),best.artworkUrl100.replace('100x100','600x600'),best.artworkUrl100]}
+ return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',album:best.collectionName,year:best.releaseDate?.slice(0,4),images:best.artworkUrl100?[best.artworkUrl100.replace('100x100','1200x1200'),best.artworkUrl100.replace('100x100','600x600'),best.artworkUrl100]:[]}
 }
 export async function storeMatch(info,duration){
  const term=[info.artist,info.title].filter(Boolean).join(' ');
