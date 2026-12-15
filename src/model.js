@@ -3,7 +3,7 @@ export const palettes={
   surf:{name:'Surf 2000',bg:'#12333b',accent:'#eaca7d',light:'#e7f0d7',warm:'#f16d59'},
   dub:{name:'Dub night',bg:'#241b33',accent:'#a9eb77',light:'#f4dbfa',warm:'#e051a6'}
 };
-export const initial={title:'Late Tide',artist:'RAI MOTION',theme:'roots',layout:'motion',format:'wide',duration:16,fps:30,start:0,intensity:0.8,grain:true,captionText:'',audioId:'',coverId:'',audioUrl:'',coverUrl:'',analysis:null};
+export const initial={title:'Late Tide',artist:'RAI MOTION',theme:'roots',layout:'kinetic',format:'wide',duration:16,fps:30,start:0,intensity:0.8,grain:true,captionText:'',audioId:'',coverId:'',audioUrl:'',coverUrl:'',analysis:null};
 export function dimensions(format){return format==='wide'?[1920,1080]:format==='square'?[1080,1080]:[1080,1920]}
 export function parseCaptions(text){return String(text||'').split('\n').map(line=>{const m=line.match(/^\s*(\d+(?:\.\d+)?)\s*\|\s*(.+)$/);return m?{time:Number(m[1]),text:m[2].trim()}:null}).filter(Boolean).sort((a,b)=>a.time-b.time)}
 export function signals(analysis,time){

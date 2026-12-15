@@ -33,3 +33,31 @@ export function excerpt(a,total,d){
  }
  return a.beats.find(t=>t>=start&&t<=start+.65&&t+d<=total)??start
 }
+export function timed(rows,start,duration){
+ return phrases(rows.map((l,i)=>({text:l.text,timestamp:[l.time-start,Math.min(l.time+4.5,rows[i+1]?.time??Infinity)-start]})),duration)
+}
+export function suspicious(chunks,duration){
+ const words=chunks.map(q=>q.text).join(' ').toLowerCase().replace(/[^\p{L} ]/gu,'').split(/\s+/);
+ if(words.length>duration*6+5||/thank(s| you) for watching|obrigad[oa] por assistir|subtitles by|amara org/.test(words.join(' ')))return true;
+ const seen=new Map();
+ for(let i=0;i+5<=words.length;i++){
+ const key=words.slice(i,i+5).join(' ');
+ seen.set(key,(seen.get(key)||0)+1);
+ if(seen.get(key)>=5)return true
+ }
+ return false
+}
+export function lrc(text){
+ return String(text||'').split(/\r?\n/).flatMap(line=>{
+ const words=line.replace(/\[.*?\]/g,'').trim();
+ return words?Array.from(line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g),m=>({time:+m[1]*60+Number(m[2]),text:words})):[]
+ }).sort((a,b)=>a.time-b.time)
+}
+export async function lookup(p,duration,signal){
+ const params=new URLSearchParams({track_name:p.title,artist_name:p.artist});
+ const r=await fetch('https://lrclib.net/api/search?'+params,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!r.ok)return [];
+ const norm=s=>s.trim().toLowerCase();
+ const candidate=(await r.json()).find(v=>v.syncedLyrics&&norm(v.trackName)===norm(p.title)&&norm(v.artistName)===norm(p.artist)&&Math.abs(v.duration-duration)<3);
+ return lrc(candidate?.syncedLyrics)
+}

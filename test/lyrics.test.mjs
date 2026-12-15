@@ -8,3 +8,10 @@ test('timestamps, pauses and non-vocal labels',()=>{
  const shot=direct({duration:5,start:0,lines:rows})[0];assert.ok([2,6,3].includes(shot.photo));assert.equal(shot.name,'Voz')
 });
 test('skip quiet intro',()=>assert.equal(excerpt({levels:[[0,0,0],[0,0,0],[1,1,1],[1,1,0]],beats:[2],rate:1},4,2),2));
+import {lrc,suspicious,timed} from '../src/lyrics.js';
+test('embedded timing and looping errors',()=>{
+ assert.equal(timed(lrc('[00:05.10] uma onda\n[00:08.22] volta'),4,3)[0].text,'uma onda');
+ assert.ok(suspicious([{text:'um dois tres quatro cinco '.repeat(9)}],18));
+ assert.ok(!suspicious([{text:'um caminho na areia'}],5));
+});
+test('reject common transcription artifact',()=>assert.ok(suspicious([{text:'Thank you for watching!'}],10)));

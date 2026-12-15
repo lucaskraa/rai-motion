@@ -1,3 +1,4 @@
+import {kinetic} from './kinetic.js';
 import {paint as vinyl} from './vinyl.js';
 import {signals,parseCaptions} from './model.js';
 import {PerspectiveCamera,Vector3} from 'three';
@@ -37,6 +38,7 @@ function plane(c,img,x,y,w,angle,tilt){
  c.restore()
 }
 export function paint(c,p,frame,cover){
+ if(p.layout==="kinetic")return kinetic(c,p,frame,p.coverUrl?cover:null);
  if(p.layout!=="motion")return vinyl(c,p,frame,cover||photos.find(Boolean));
  const t=frame/p.fps,plan=p.plan||direct(p),i=Math.max(0,plan.findLastIndex(v=>v.at<=t)),shot=plan[i],idx=shot.mode;
  const u=clamp((t-shot.at)/(shot.end-shot.at)),enter=ease((t-shot.at)*2.6);
