@@ -1,3 +1,4 @@
+import {Folder} from "./Folder.jsx";
 import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Player} from '@remotion/player';
@@ -19,6 +20,8 @@ function Scene({project}){
 function App(){
  const [settings,setP]=useState(initial),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const pending=useRef(false);
+ const [last,setLast]=useState(null),[sent,setSent]=useState(false);
+ const rendering=job?.status==='rendering';
  const [loaded,setLoaded]=useState(false);
  useEffect(()=>{Promise.allSettled([['Condensed','oswald'],['Display','bodoni-moda'],['Sleeve','josefin-sans']].map(async ([family,file])=>{
  const face=await new FontFace(family,'url(./type/'+file+'.woff2)').load();document.fonts.add(face)
@@ -29,8 +32,8 @@ function App(){
  useEffect(()=>{
  if(!audio)return;
  let closed=false,worker,timeout;const controller=new AbortController();
- const finish=(msg)=>{if(closed)return;clearTimeout(timeout);worker?.terminate();setListening(false);setVoice(msg)};
- pending.current=true;setListening(true);setVoice('Preparando letra automática…');
+ const finish=(msg)=>{if(closed)return;clearTimeout(timeout);worker?.terminate();pending.current=true;setListening(false);setVoice(msg)};
+ pending.current=false;setListening(true);setVoice('Preparando letra automática…');
  setP(x=>({...x,lines:[],captionText:''}));
  const timer=setTimeout(async()=>{
  try{
@@ -56,7 +59,7 @@ function App(){
  supplied=timed(rows,settings.start,settings.duration);source='Letra sincronizada · LRCLIB';
  }
  if(supplied.length){setP(x=>({...x,lines:supplied,captionText:supplied.map(l=>l.time.toFixed(2)+' | '+l.text).join('\n')}));finish(source);return}
- worker=new Worker('./voice-v6.js',{type:'module'});
+ worker=new Worker('./voice-v9.js',{type:'module'});
  timeout=setTimeout(()=>finish('A IA demorou demais. Tente de novo ou use o campo manual.'),240000);
  worker.onerror=()=>finish('Não foi possível iniciar a IA.');
  worker.onmessage=({data})=>{
@@ -87,8 +90,8 @@ function App(){
  const result=await upload(type,file);player.current?.pause();player.current?.seekTo(0);
  if(type==='audio'){
  const reference=await matches(file);result.reference=reference;
- const duration=reference?result.duration:Math.min(24,result.duration),start=reference||result.duration<=60?0:excerpt(result.analysis,result.duration,duration);
- const parts=result.name.replace(/\.[^.]+$/,'').split(/\s+[-–—]\s+/);
+ const duration=reference||result.duration<=60?result.duration:24,start=reference||result.duration<=60?0:excerpt(result.analysis,result.duration,duration);
+ const parts=result.name.replace(/\.[^.]+$/,'') .replace(/[_]+/g,' ').replace(/[(\[](?:official |vídeo |video )?(?:music video|video|vídeo oficial|audio|áudio|lyrics|clipe oficial|hd|4k)[)\]]/ig,'').trim().split(/\s+[-–—]\s+/);
  const meta=await tags(file);result.meta=meta;
  if(reference){meta.title='Bam Bam';meta.artist='Sister Nancy';meta.year=1982;meta.image=await jacket(result.url).catch(()=>null)}
  const artist=meta.artist||(parts.length>1?parts.shift():'');
@@ -106,26 +109,32 @@ function App(){
  }catch(e){setError(e.message)}
  };
  const changeStart=v=>setP(x=>({...x,start:v,duration:Math.min(x.duration,Math.max(1,(audio?.duration??60)-v))}));
- const render=async()=>{if(p.layout==='kinetic'&&audio&&!p.captionText.trim()&&!confirm('Nenhuma legenda disponível. Exportar apenas a visualização musical?'))return;if(listening&&!confirm('A letra ainda está em processamento. Exportar agora sem ela?'))return;setError('');setJob({status:'rendering',progress:0});player.current?.pause();try{
- const url=await encode(p,progress=>setJob({status:'rendering',progress}));setJob({status:'done',url});
+ const render=async(automatic=false)=>{if(automatic!==true&&p.layout==='kinetic'&&audio&&!p.captionText.trim()&&!confirm('Nenhuma legenda disponível. Exportar apenas a visualização musical?'))return;if(listening&&!confirm('A letra ainda está em processamento. Exportar agora sem ela?'))return;setError('');setJob({status:'rendering',progress:0});player.current?.pause();try{
+ const url=await encode(p,progress=>setJob({status:'rendering',progress}));
+ const name=([p.artist,p.title].filter(Boolean).join(' - ').replace(/[^\p{L}\p{M}\p{N} ._-]/gu,'').trim().slice(0,100)||'RAI Motion')+'.mp4';
+ setLast({url,name});setSent(false);setJob({status:'done',url});
  }catch(e){setError(e.message);setJob(null)}};
- useEffect(()=>()=>{if(job?.url)URL.revokeObjectURL(job.url)},[job?.url]);
+ useEffect(()=>()=>{if(last?.url)URL.revokeObjectURL(last.url)},[last?.url]);
  const waveform=Array.from({length:120},(_,i)=>{const a=p.analysis;if(!a?.levels?.length)return .12+Math.abs(Math.sin(i*1.9)*Math.cos(i*.13))*.48;const index=Math.min(a.levels.length-1,Math.floor((p.start+p.duration*i/119)*a.rate));return Math.max(.035,a.levels[index][0])});
  const formatTime=s=>Math.floor(s/60)+':'+String(Math.floor(s)%60).padStart(2,'0');
  useEffect(()=>{
  if(!pending.current||!voice||listening||busy||!loaded||job||!audio)return;
  pending.current=false;
- if(p.lines?.length&&p.layout==='kinetic')render()
+ if(p.layout==='kinetic')render(true)
  },[listening,voice,busy,loaded,job,audio,p]);
  const blocked=!!busy||job?.status==="rendering";
  const auto=()=>{setP(x=>({...x,variant:(x.variant||0)+1,layout:'motion'}));player.current?.seekTo(0)};
  return <div className="studio">
- <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">{p.title} <span className="live-dot"/> Local</span><button className="primary" disabled={blocked||!loaded||listening} onClick={render}>{job?.status==='rendering'?'Renderizando…':'Exportar MP4 ↗'}</button></header>
- <main inert={job?.status==="rendering"?"":undefined}>
+ <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">{p.title} <span className="live-dot"/> Local</span><button className="primary" disabled={blocked||!loaded||listening} onClick={render}>{job?.status==='rendering'?Math.floor(job.progress*100)+'%':job?.url?'Gerar de novo':'Exportar MP4 ↗'}</button></header>
+ <div className="delivery" role="status" aria-live="polite">
+ <div>{rendering?<>Gerando MP4 · {Math.floor(job.progress*100)}% <progress max={1} value={job.progress}/></>:busy?'Importando arquivo…':listening?voice:job?.url?(sent?'Download solicitado · confira Ctrl + J ou a pasta Downloads':'MP4 pronto · clique para salvar no computador'):audio?voice:'Importe uma música para começar'}</div>
+ {last&&<a className="primary" title={last.name} href={last.url} download={last.name} onClick={()=>setSent(true)}>{job?.url?(sent?'Baixar novamente':'Baixar MP4 ↓'):'Baixar versão anterior ↓'}</a>}
+ </div>
+ <main inert={rendering?"":undefined}>
  <aside className="left"><h2>Mídia e estilo</h2><div className="section"><h3>MÍDIA</h3>
  <input ref={audioInput} type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/>
  <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'MP3, WAV, M4A ou MP4'}</small></span><em>+</em></button>
- <label className="check"><input type="checkbox" checked={online} disabled={blocked} onChange={e=>setOnline(e.target.checked)}/> Enviar título e artista ao LRCLIB para buscar letra</label><label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="auto">Automático</option><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option></select></label><div className="ai" role="status">{audio?voice:'Importe a música. Com letra reconhecida, o MP4 é preparado automaticamente. A IA baixa cerca de 65 MB na primeira vez.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>Refazer letra</button>}</div>
+ <Folder load={load} blocked={blocked} /><label className="check"><input type="checkbox" checked={online} disabled={blocked} onChange={e=>setOnline(e.target.checked)}/> Enviar título e artista ao LRCLIB para buscar letra</label><label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="auto">Automático</option><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="italian">Italiano</option><option value="german">Deutsch</option><option value="japanese">日本語</option><option value="korean">한국어</option></select></label><div className="ai" role="status">{audio?voice:'Importe a música. O MP4 é preparado automaticamente, mesmo sem letra. A IA baixa cerca de 65 MB na primeira vez.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>{online?'Buscar de novo':'Refazer letra'}</button>}</div>
  <input ref={coverInput} type="file" accept="image/*" hidden onChange={e=>load('cover',e.target.files[0])}/>
  <button disabled={blocked} className="media" onClick={()=>coverInput.current.click()}>{p.coverUrl?<img className="thumb" src={p.coverUrl}/>:<span className="media-icon">▧</span>}<span><b>{busy==='cover'?'Importando…':cover||'Importar capa'}</b><small>JPG, PNG, WEBP</small></span><em>+</em></button>
  </div><div className="section"><h3>IDENTIDADE</h3><label>Faixa<input value={p.title} maxLength={60} onChange={e=>set('title',e.target.value)}/></label><label>Artista<input value={p.artist} maxLength={60} onChange={e=>set('artist',e.target.value)}/></label></div>
@@ -134,13 +143,12 @@ function App(){
  <div className="transport"><span>{formatTime(frame/p.fps)} / {formatTime(p.duration)}</span><div><button aria-label="Início" onClick={()=>player.current?.seekTo(0)}>│◀</button><button aria-label={playing?'Pausar':'Reproduzir'} className="play" onClick={()=>player.current?.toggle()}>{playing?'Ⅱ':'▶'}</button><button aria-label="Fim" onClick={()=>player.current?.seekTo(frames-1)}>▶│</button></div><span>{p.format==='vertical'?'9:16':p.format==='square'?'1:1':'16:9'}</span></div>
  <div className="timeline"><div className="timeline-head"><b>Linha do tempo</b><span>{audio?'ÁUDIO ANALISADO':'SEM ÁUDIO'}</span></div><div className="ticks">{Array.from({length:6},(_,i)=><span key={i}>{formatTime(p.duration*i/5)}</span>)}</div>{p.layout==='motion'&&<div className="clips">{plan.map(({at,end,name,photo},i)=><button key={at} title={name+' · '+names[photo]+' · '+at.toFixed(2)+' s'} style={{flexGrow:end-at,backgroundImage:'linear-gradient(#08080f30,#090a10bb),url('+urls[photo]+')'}} className={frame/p.fps>=at&&frame/p.fps<end?'active':''} onClick={()=>player.current?.seekTo(Math.min(frames-1,Math.ceil((at+.16)*p.fps)))}>{name}</button>)}</div>}{p.layout==='kinetic'&&<div className="clips">{(p.lines||[]).map((l,i)=><button key={i} className={frame/p.fps>=l.time+(p.offset||0)&&frame/p.fps<l.end+(p.offset||0)?'active':''} title={l.text} onClick={()=>player.current?.seekTo(Math.min(frames-1,Math.max(0,Math.ceil((l.time+(p.offset||0))*p.fps))))}>{l.text}</button>)}</div>}<div className="wave" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();player.current?.seekTo(Math.min(frames-1,Math.round((e.clientX-r.left)/r.width*(frames-1))))}}><div className="bars">{waveform.map((h,i)=><i key={i} style={{height:h*100+'%'}}/>)}</div><div className="playhead" style={{left:100*frame/Math.max(1,frames-1)+'%'}}/></div><input aria-label="Posição da prévia" className="scrub" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/></div>
  {error&&<p role="alert" className="error">{error}</p>}
- {job&&<div className="render-status">{job.status==='done'?<><strong>Vídeo pronto</strong><a className="primary" href={job.url} download="rai-motion.mp4">Baixar MP4</a></>:job.status==='error'?<span role="alert" className="error">{job.error}</span>:<><span>Renderizando {Math.round(job.progress*100)}%</span><progress max={1} value={job.progress}/></>}</div>}
  </section>
  <aside className="right"><h2>Inspetor</h2><div className="section"><h3>COMPOSIÇÃO</h3><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Modelo<select value={p.layout} onChange={e=>set('layout',e.target.value)}><option value="kinetic">Letra em movimento</option><option value="motion">Montagem musical</option><option value="record">Vinil 3D</option><option value="type">Tipografia cinética</option></select></label><label>Quadros por segundo<select value={p.fps} onChange={e=>set('fps',+e.target.value)}><option>30</option><option>60</option></select></label></div>
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(audio?.reference?63:60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,audio?.reference?63:60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
  <div className="section"><h3>LETRA AUTOMÁTICA</h3><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
- </main><footer><span>RAI MOTION · v0.8</span><span>Processamento no navegador</span></footer>
+ </main><footer><span>RAI MOTION · v0.9</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

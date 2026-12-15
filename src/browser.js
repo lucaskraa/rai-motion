@@ -15,7 +15,7 @@ export async function upload(type,file){
  const mono=new OfflineAudioContext(1,Math.ceil(decoded.duration*22050),22050);
  const src=mono.createBufferSource();src.buffer=decoded;src.connect(mono.destination);src.start();
  const samples=(await mono.startRendering()).getChannelData(0);
- const analysis=analyze(samples);audio=decoded;
+ const analysis=analyze(samples);audio=decoded;cover?.close();cover=null;
  return {name:file.name,id:file.name,url:URL.createObjectURL(file),duration:decoded.duration,analysis};
  }finally{await ctx.close()}
 }

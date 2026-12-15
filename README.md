@@ -14,3 +14,6 @@ A edição de referência de Bam Bam (MP4 original de 62,48 s) é identificada p
 
 ### 0.8
 Fontes Oswald, Bodoni Moda e Josefin Sans em public/type com licenças. Movimento mais suave. Importe LRC ou SRT com tempos relativos à faixa completa. Na compilação para Pages copie dist/type também.
+
+### 0.9
+Use Acompanhar pasta no Chrome/Edge para escolher uma subpasta de músicas. Leitura local, sem recursão, a cada 6 s com a aba ativa. A última exportação permanece disponível durante a sessão até a próxima geração. O link solicita o download, não verifica o disco. Faixas de até 60 s usam a duração total, faixas maiores começam com recorte automático de 24 s. A detecção de idioma do Whisper prioriza PT/EN/ES em caso de dúvida e pode errar; escolha o idioma ou importe letra com tempos se necessário. O fluxo automático gera um MP4 mesmo sem letra. Para Pages inclua voice-v9.js.

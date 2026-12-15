@@ -20,3 +20,10 @@ test('SRT and LRC align to an excerpt including a phrase in progress',()=>{
  const rows=subtitleRows('1\r\n00:00:01,500 --> 00:00:03,900\r\nMar azul\r\n\r\n2\r\n00:00:05,000 --> 00:00:06,000\r\nOnda');
  assert.equal(rows[1].end,6);assert.equal(timed(rows,2,2)[0].time,0);assert.equal(subtitleRows('[00:02.20] Lua')[0].time,2.2);
 });
+import {compose} from '../src/kinetic.js';
+test('Preserva o instante das palavras e agrupa pausas',()=>{
+ const words=[{value:'Coração',at:0,end:.4},{value:'do',at:.7,end:.9},{value:'mar',at:.9,end:1.2}];
+ const rows=compose(words,false);
+ assert.deepEqual(rows.map(r=>r.text),['CORAÇÃO','DO MAR']);
+ assert.deepEqual(rows.flatMap(r=>r.tokens),words)
+});

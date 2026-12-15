@@ -57,7 +57,7 @@ export async function lookup(p,duration,signal){
  const params=new URLSearchParams({track_name:p.title,artist_name:p.artist});
  const r=await fetch('https://lrclib.net/api/search?'+params,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
  if(!r.ok)return [];
- const norm=s=>s.trim().toLowerCase();
+ const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
  const candidate=(await r.json()).find(v=>v.syncedLyrics&&norm(v.trackName)===norm(p.title)&&norm(v.artistName)===norm(p.artist)&&Math.abs(v.duration-duration)<3);
  return lrc(candidate?.syncedLyrics)
 }

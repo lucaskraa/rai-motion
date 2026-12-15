@@ -18,7 +18,7 @@ export function kinetic(c,p,frame,cover){
  c.save();c.textAlign='center';c.textBaseline='middle';
  const active=line&&t<(line.end??line.time+4);
  if(active&&line.rows){poster(c,line,t,w,h,beat);c.restore();return}
- if(!active&&(i>=0||(!lines.length&&t>4))){
+ if(!active&&!lines.length&&t>4&&!cover){
  c.fillStyle='#08080a';c.fillRect(0,0,w,h);
  if(!lines.length){
  const wave=signals(p.analysis,t+p.start);
@@ -38,13 +38,19 @@ export function kinetic(c,p,frame,cover){
  for(let k=-2;k<=2;k++){const size=(.035+.105*a*(1-Math.abs(k)*.29)+.015*beat)*s;c.fillStyle=accent;c.beginPath();c.roundRect(k*.043*s*a-.012*s,-size/2,.024*s,size,.012*s);c.fill()}
  }else{
  grid(c,w,h,t,s);c.translate(w/2,h/2);
- const z=1+.17*(1-ease((t-intro*.48)*1.45))+.002*beat;c.scale(z,z);
+ const z=1+.045*(1-ease((t-intro*.48)*1.45))+.002*beat;c.scale(z,z);
  const d=s*.655;c.rotate(.005*Math.sin(t*1.2));
  if(cover){const m=Math.min(cover.width,cover.height);c.drawImage(cover,(cover.width-m)/2,(cover.height-m)/2,m,m,-d/2,-d/2,d,d)}
  else{
- c.fillStyle='#141416';c.fillRect(-d/2,-d/2,d,d);c.strokeStyle=accent;c.lineWidth=2;
- for(let k=0;k<16;k++){c.beginPath();c.ellipse(0,0,d*.42,d*(.08+.016*k),t*.3+k*.12,0,Math.PI*2);c.stroke()}
- c.fillStyle='#111';c.fillRect(-d/2,-s*.065,d,s*.13);write(c,(p.artist||p.title).toUpperCase(),0,0,s*.09,d*.91,accent);
+ const wave=signals(p.analysis,p.start+t);
+ c.fillStyle='#131313';c.fillRect(-d/2,-d/2,d,d);
+ c.fillStyle=accent;
+ wave.bands.forEach((v,k)=>{
+ const y=(.025+.2*v)*d;
+ c.fillRect((k-12)*d*.035,-y-d*.105,d*.024,y);
+ c.fillRect((k-12)*d*.035,d*.105,d*.024,y*.6)
+ });
+ write(c,(p.title||p.artist).toUpperCase(),0,0,s*.095,d*.91,'#fff');
  }
  write(c,p.artist,0,-s*.397,s*.09,w*.82,p.reference?'#488ed1':accent,'Sleeve, sans-serif');
  write(c,p.title,0,s*.421,s*.092,w*.85,'#fff','Sleeve, sans-serif');
@@ -52,13 +58,9 @@ export function kinetic(c,p,frame,cover){
  }
  }else{
  const vocal=line.words?.length?line.words:line.text.split(/\s+/).map((value,j)=>({value,at:line.time+j*.26}));
- const rows=[];const limit=Math.max(1,Math.ceil(vocal.length/3));
- for(let j=0;j<vocal.length;j+=limit){
- const slice=vocal.slice(j,j+limit);
- rows.push({at:slice[0].at,text:slice.map(q=>q.value.toUpperCase()).join(' '),tokens:slice})
- }
- const style=light?(sig.bass>.62?'scarlet':'paper'):sig.energy>.78?'rose':p.theme==='surf'?'blue':'ink';
- poster(c,{rows,style,text:line.text},t,w,h,beat);
+ const rows=compose(vocal,w<h);
+ const style=light?(sig.bass>.62?'scarlet':'paper'):sig.energy>.78?'rose':p.theme==='surf'?'blue':p.theme==='roots'?'islandText':'red';
+ poster(c,{rows,style,text:line.text,custom:true},t,w,h,beat);
  if(t<2.5){c.textAlign='center';write(c,[p.artist,p.title].filter(Boolean).join('   /   '),w/2,h*.948,s*.037,w*.85,light?'#333':'#eee')}
  }
  c.restore()
@@ -68,7 +70,7 @@ function poster(c,line,t,w,h,pulse){
  const {style,rows}=line;
  const paper=['paper','gold','green','scarlet'].includes(style);
  const ink=paper?'#0b0a0b':'#fffdf9';
- const accent=({rose:'#ff174f',blue:'#1daaf6',island:'#38d969',lime:'#43ef31',green:'#21d22c',gold:'#ffdf00',red:'#ef1932',scarlet:'#d90923'})[style]||ink;
+ const accent=({islandText:'#a7e5a1',rose:'#ff174f',blue:'#1daaf6',island:'#38d969',lime:'#43ef31',green:'#21d22c',gold:'#ffdf00',red:'#ef1932',scarlet:'#d90923'})[style]||ink;
  c.fillStyle=paper?'#fcfbfa':'#060607';c.fillRect(0,0,w,h);
  if(style==='island'){
  c.strokeStyle='#e9ba1530';c.lineWidth=h*.12;
@@ -92,7 +94,7 @@ function poster(c,line,t,w,h,pulse){
  const center=single||style==='roots'||rows.length===2;
  c.translate(center?w/2:left+natural*fit/2,cy+(1-entry)*cell*.037);
  const zoom=1+.009*(1-entry)+pulse*.0015;
- c.scale(fit*zoom,zoom);c.globalAlpha=.3+.7*entry;
+ c.scale(fit*zoom,zoom*(line.custom?Math.min(1,fit*1.42):1));c.globalAlpha=.3+.7*entry;
  c.fillStyle=last?accent:ink;
  if(!paper&&last&&accent!==ink){c.shadowColor=accent+'99';c.shadowBlur=h*.012}
  if(style==='gold'&&last){c.shadowColor='#111';c.shadowOffsetX=h*.008;c.shadowOffsetY=h*.005}
@@ -113,4 +115,20 @@ function poster(c,line,t,w,h,pulse){
  }else c.fillText(text,0,0);
  c.restore()
  })
+}
+
+// Balance measured reading length and vocal pauses, without moving cue times.
+export function compose(words,vertical){
+ const rows=[];
+ let start=0;
+ const target=vertical?9:14;
+ for(let i=0;i<words.length;i++){
+ const next=words[i+1],part=words.slice(start,i+1);
+ const text=part.map(w=>w.value).join(' ').toUpperCase();
+ const stop=!next||next.at-(words[i].end??next.at)>.2||/[,;:!?]$/.test(text)||text.length+1+next.value.length>target;
+ if(!next||(stop&&rows.length<2)){
+ rows.push({text,tokens:part,at:part[0].at});start=i+1
+ }
+ }
+ return rows
 }
