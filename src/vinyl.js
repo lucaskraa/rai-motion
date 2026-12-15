@@ -1,10 +1,11 @@
 import {phraseState,interlude,drawCaption} from './caption.js';
 import {palettes,signals,parseCaptions} from './model.js';
 import {recordPose} from './kinetic.js';
+import {clipClock} from './clock.js';
 const tau=Math.PI*2;
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 export function paint(c,p,frame,cover){
- const {width:w,height:h}=c.canvas,t=frame/p.fps,a=palettes[p.theme],s=signals(p.analysis,p.start+t);
+ const {width:w,height:h}=c.canvas,t=frame/p.fps,a=palettes[p.theme],s=signals(p.analysis,clipClock(p,frame).audioTime);
  const pulse=s.beat*p.intensity,wide=w>h,square=w===h,state=phraseState(p,frame);
  const W=wide?1920:1080,H=wide||square?1080:1920;
  c.save();c.scale(w/W,h/H);
