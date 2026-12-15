@@ -20,3 +20,6 @@ Use Acompanhar pasta no Chrome/Edge para escolher uma subpasta de músicas. Leit
 
 ### 1.0
 Identidade local por metadados ou nome de arquivo. Identificar pelo som é opcional e envia até 12 segundos em WAV mono a api.audd.io. Disponibilidade e cota dependem do serviço. A chave pessoal opcional fica na memória da aba. A opção LRCLIB envia artista e título (podem vir do nome do arquivo) e verifica a duração; catálogo e reconhecimento pelo som são independentes da transcrição local. Para conferir a origem da identificação veja o painel de mídia. O visual nas pausas usa a capa real quando houver, o movimento do disco e a energia por banda, exceto na edição especial de referência.
+
+### 1.1
+Prévia independente de identificação e transcrição. Teste sem áudio antes da importação. Identificar pelo som usa a posição atual da faixa (últimos 12 segundos se o cursor estiver perto do fim). Identificação automática na importação e geração automática de MP4 são opcionais e desativadas ao abrir a página. Para exportar depois da revisão clique em Exportar MP4. Se o reconhecimento falhar, tente outro trecho ou preencha a identidade manualmente.

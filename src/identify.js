@@ -47,9 +47,10 @@ export async function recognize(samples,key){
  const data=new FormData();
  if(key.trim())data.append('api_token',key.trim());
  data.append('file',wav(samples),'sample.wav');
- const r=await fetch('https://api.audd.io/',{method:'POST',body:data,credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(18000)});
+ const r=await fetch('https://api.audd.io/',{method:'POST',body:data,credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(35000)});
+ if(r.status===429)throw Error("AudD: limite de consultas. Tente mais tarde.");
  const body=await r.json();
- if(!r.ok||body.status!=='success')throw Error('AudD recusou a consulta. Confira a chave e a cota.');
+ if(!r.ok||body.status!=='success')throw Error('AudD recusou a consulta. Confira a chave ou a cota. Código: '+(body.error?.error_code||r.status)+'.');
  const hit=body.result;
  if(!hit?.artist||!hit.title)return null;
  return {artist:hit.artist,title:hit.title,year:hit.release_date?.slice(0,4),source:'Identificada pelo som · AudD'}
