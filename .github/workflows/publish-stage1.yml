@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: cp dist/editor.html dist/index.html && test -s dist/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
