@@ -83,7 +83,20 @@ export async function storeMatch(info,duration){
  const term=[info.artist,info.title].filter(Boolean).join(' ');
  if(!term||/^([\da-f]{14,}|\d+|audio\s*\d*)$/i.test(term))return null;
  const params=new URLSearchParams({term,entity:'song',limit:'15'});
- const lists=await Promise.allSettled(['BR','US'].map(async country=>{const query=new URLSearchParams(params);query.set('country',country);query.set('limit','50');const r=await fetch('https://itunes.apple.com/search?'+query,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});if(!r.ok)return [];return (await r.json()).results||[]}));
+ const search=async(country,term)=>{
+ const query=new URLSearchParams(params);query.set('term',term);query.set('country',country);query.set('limit','50');
+ try{const r=await fetch('https://itunes.apple.com/search?'+query,{credentials:'omit',signal:AbortSignal.timeout(5000)});if(r.ok)return (await r.json()).results||[]}catch{}
+ // Apple Search API supports JSONP for cross-origin browser searches.
+ if(typeof document==='undefined')return [];
+ return new Promise(resolve=>{
+ const cb='raiApple_'+Math.random().toString(36).slice(2);const script=document.createElement('script');
+ const finish=rows=>{clearTimeout(timer);script.remove();delete window[cb];resolve(rows)};
+ const timer=setTimeout(()=>finish([]),8000);
+ window[cb]=data=>finish(data?.results||[]);script.onerror=()=>finish([]);
+ query.set('callback',cb);script.src='https://itunes.apple.com/search?'+query;document.head.appendChild(script);
+ });
+ };
+ const lists=await Promise.allSettled(['BR','US'].map(country=>search(country,term)));
  const items=lists.flatMap(x=>x.status==='fulfilled'?x.value:[]);
  const hit=matchStore(items,info,duration);if(hit)return hit;
  // Independent catalogue, including title and artist in either filename order.
