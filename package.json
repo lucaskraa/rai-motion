@@ -1,0 +1,32 @@
+{
+  "name": "rai-motion",
+  "version": "0.1.0",
+  "description": "Editor audiovisual local de reggae e surf",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dev": "concurrently -k \"node server/index.mjs\" \"vite --host 127.0.0.1\"",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "smoke": "node test/smoke.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@react-three/fiber": "8.18.0",
+    "@remotion/bundler": "4.0.550",
+    "@remotion/player": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "@remotion/three": "4.0.550",
+    "concurrently": "9.2.5",
+    "express": "5.3.0",
+    "multer": "2.5.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.550",
+    "three": "0.174.0",
+    "vite": "6.4.6"
+  },
+  "private": true
+}
