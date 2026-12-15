@@ -11,3 +11,6 @@ Use Chrome ou Edge atualizado no computador. Importe uma música e, se quiser, u
 
 ## Desenvolvimento
 Node 22+: `npm ci`, `npm run dev` e abra /editor.html. `npm test` testa a análise musical. `npm run build` cria dist; para publicar na raiz da branch main, copie dist/editor.html para index.html e dist/assets para assets, mantendo .nojekyll. A pasta server contém também o renderizador Node legado, independente do editor web; npm run smoke testa apenas esse caminho alternativo.
+
+### Player + letra
+A montagem padrão tem nove cenas em 16 segundos. Clique nos blocos coloridos para navegar no primeiro ciclo. Recortes menores comprimem a montagem, e os maiores repetem a sequência. A capa é uma imagem fixa animada em perspectiva. As frases são inseridas manualmente.
