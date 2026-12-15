@@ -1,5 +1,5 @@
 import {Styles} from './Styles.jsx';
-import {audioKey,recalled} from './identify.js';
+import {audioKey,recalled,fingerprint,recallFingerprint,rememberFingerprint} from './identify.js';
 import {opening} from './opening.js';
 import {outputFrameAtClipTime,projectClock} from './clock.js';
 import {identity,catalog,recognize,fetchArt,storeMatch} from './identify.js';
@@ -191,8 +191,9 @@ const shift=syncShift(audio.analysis,rows);
  const meta=await tags(file).catch(()=>({}));result.meta=meta;
  if(reference){Object.assign(meta,referenceMetadata);meta.image=await jacket(result.url).catch(()=>null)}
  const at=Math.max(0,(result.duration-12)*.43);
- result.key=await vocalSamples(at,Math.min(result.duration,12)).then(audioKey).catch(()=>'');
- const saved=!reference&&recalled(result.key);
+ const sample=await vocalSamples(at,Math.min(result.duration,12)).catch(()=>null);
+ result.key=sample?await audioKey(sample).catch(()=>''):'';result.fp=sample?fingerprint(sample):'';
+ const saved=!reference&&(recalled(result.key)||recallFingerprint(result.fp));
  const base={...(saved||identity(result.name,meta)),album:meta.album};
  let allow=soundID;
  if(!reference&&allow===null&&!online){
@@ -246,7 +247,7 @@ const shift=syncShift(audio.analysis,rows);
  player.current?.seekTo(0)
  }
  function remember(){
- try{localStorage.setItem(audio.key,JSON.stringify({artist:p.artist.trim(),title:p.title.trim()}));setCredit('Salvo para este áudio neste navegador.')}
+ try{localStorage.setItem(audio.key,JSON.stringify({artist:p.artist.trim(),title:p.title.trim()}));rememberFingerprint(audio.fp,p);setCredit('Salvo para este áudio neste navegador.')}
  catch{setError('O navegador bloqueou o armazenamento local.')}
  }
  const auto=()=>{setP(x=>({...x,variant:(x.variant||0)+1,layout:'motion'}));player.current?.seekTo(0)};
