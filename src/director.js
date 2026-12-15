@@ -11,7 +11,8 @@ export function direct(p){
  const n=rows.length||1;
  return {energy:energy/n,low:low/n,high:high/n,peak,density:beats.filter(b=>b>=t&&b<t+len).length/len}
  };
- const lines=p.lines?.length?p.lines:parseCaptions(p.captionText);
+ const offset=p.offset||0;
+ const lines=(p.lines?.length?p.lines:parseCaptions(p.captionText)).map(l=>({...l,time:l.time+offset,end:l.end==null?undefined:l.end+offset}));
  const plan=[];let t=0;
  while(t<d){
  const f=feature(t,Math.min(2.6,d-t)),i=plan.length;
