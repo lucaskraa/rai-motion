@@ -64,7 +64,12 @@ function App(){
  }
  async function identify(base,duration,start,bySound,keep){
  let info=base;
- if(bySound){
+ if(online||bySound){
+ setBusy('catalog');
+ const item=await storeMatch(base,duration).catch(()=>null);
+ if(item){setCredit(item.source);return await findArt({...base,...item},duration,keep)}
+ }
+ if(bySound&&token.trim()){
  const length=Math.min(12,duration);
  const at=Math.min(duration-length,Math.max(0,start));
  const alt=Math.min(duration-length,duration*(at<duration*.45?.63:.22));
