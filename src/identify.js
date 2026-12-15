@@ -58,7 +58,7 @@ export async function recognize(samples,key){
 }
 
 export function coverLinks(hit){
- return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','1200').replace('{h}','1200'),hit.deezer?.album?.cover_big].filter(Boolean)
+ return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','1200').replace('{h}','1200'),hit.deezer?.album?.cover_xl,hit.deezer?.album?.cover_big,hit.deezer?.album?.cover_medium].filter(Boolean)
 }
 
 export function matchStore(items,info,duration){
@@ -77,15 +77,14 @@ export function matchStore(items,info,duration){
  const album=clean(info.album);
  const same=album?pool.filter(v=>clean(v.collectionName)===album):[];
  const best=[...(same.length?same:pool)].sort((a,b)=>distance(a)-distance(b))[0];
- return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','1200x1200')]}
+ return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',album:best.collectionName,year:best.releaseDate?.slice(0,4),images:[best.artworkUrl100.replace('100x100','1200x1200'),best.artworkUrl100.replace('100x100','600x600'),best.artworkUrl100]}
 }
 export async function storeMatch(info,duration){
  const term=[info.artist,info.title].filter(Boolean).join(' ');
  if(!term||/^([\da-f]{14,}|\d+|audio\s*\d*)$/i.test(term))return null;
  const params=new URLSearchParams({term,entity:'song',limit:'15'});
- const r=await fetch('https://itunes.apple.com/search?'+params,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12500)});
- if(!r.ok)return null;
- return matchStore((await r.json()).results,info,duration)
+ const lists=await Promise.allSettled(['BR','US'].map(async country=>{const query=new URLSearchParams(params);query.set('country',country);query.set('limit','50');const r=await fetch('https://itunes.apple.com/search?'+query,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});if(!r.ok)return [];return (await r.json()).results||[]}));
+ return matchStore(lists.flatMap(x=>x.status==='fulfilled'?x.value:[]),info,duration)
 }
 export async function fetchArt(url){
  const u=new URL(url);
