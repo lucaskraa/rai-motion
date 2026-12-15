@@ -8,3 +8,6 @@
 A tipografia usa a fonte Anton (licença em public/anton-LICENSE.txt); os movimentos usam energia, graves e tempos da voz. A IA transcreve, a composição usa regras. O modelo Montagem musical mantém as fotos do Unsplash em public/photos. Exportação local via WebCodecs H.264 + AAC/Mediabunny.
 
 Desenvolvimento: Node 22+, npm ci, npm run dev, /editor.html. Testes: npm test. Publicação: npm run build, copie dist/editor.html para index.html e os demais arquivos de dist para a raiz. O servidor Node antigo não é necessário para Pages.
+
+### Versão 0.7
+A edição de referência de Bam Bam (MP4 original de 62,48 s) é identificada pelo SHA-256 do arquivo local, inclusive se o arquivo foi apenas renomeado. Usa marcações visuais manuais em src/reference.js, não uma transcrição do Whisper. A capa é lida no navegador do quadro de 5,9 s. O vídeo e o som não estão no repositório. Uma nova codificação ou outro áudio não ativa esse mapa. O controle de atraso ajusta o vídeo em até ±2 s. Alterar o texto manualmente substitui a marcação personalizada pela animação geral.

@@ -25,7 +25,7 @@ export async function encode(p,progress){
  const [width,height]=dimensions(p.format),fps=p.fps,count=Math.round(p.duration*fps);
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d',{alpha:false});
- const bitrate=fps===60?12000000:8000000;
+ const bitrate=fps===60?20000000:14000000;
  if(!await canEncodeVideo('avc',{width,height,bitrate}))throw Error('Este navegador não codifica H.264. Abra no Chrome ou Edge atualizado no computador.');
  const target=new BufferTarget(),out=new Output({format:new Mp4OutputFormat(),target});
  const video=new CanvasSource(canvas,{codec:'avc',bitrate});out.addVideoTrack(video,{frameRate:fps});
