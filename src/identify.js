@@ -1,12 +1,12 @@
 const clean=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const primary=s=>clean(String(s||'').split(/\s*(?:[\/;,•]|\s+&\s+|\bfeat\.?\s+|\bft\.?\s+)/i)[0]);
 export function identity(name,m={}){
- const raw=name.replace(/\.[^.]+$/,'').replace(/_/g,' ')
+ const raw=String(name||'').replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/\s*\((?:\d+)\)\s*$/,'').replace(/\s+(?:official music video|official video|clipe oficial|letra oficial|lyrics video|official audio|áudio oficial)\s*$/i,'')
  .replace(/^(?:y2mate(?:\.com)?|ytmp3|snapinsta|ssyoutube|savefrom)\s*[-–—:]?\s*/i,'')
  .replace(/^\s*\d{1,2}[. -]+(?=\p{L})/u,'')
  .replace(/[[(](?:[^\])]*(?:official|oficial|lyrics|vídeo|video|áudio|audio|kbps|letra|visualizer|1080p|720p|4k|hd))[^\])]*[\])]/gi,'')
  .replace(/\s*[-|]?\s*(?:official (?:music )?video|clipe oficial|\d{2,3}\s*kbps)$/i,'').trim();
- const parts=raw.split(/\s+[-|]\s+|\s*[–—]\s*|\s* -|- (?=\S)/).filter(Boolean);
+ const parts=raw.split(/\s*[-–—|]\s*/).filter(Boolean);
  const valid=v=>v&&!/^(unknown( artist| title| album)?|artista desconhecido|título desconhecido|desconhecido|untitled|track \d+)$/i.test(v.trim())?v.trim():'';
  let artist=valid(m.artist)||valid(m.albumartist),title=valid(m.title);
  const source=artist&&title?'Metadados da faixa':'Nome do arquivo · confira';
@@ -84,11 +84,15 @@ export async function storeMatch(info,duration){
  if(!term||/^([\da-f]{14,}|\d+|audio\s*\d*)$/i.test(term))return null;
  const params=new URLSearchParams({term,entity:'song',limit:'15'});
  const lists=await Promise.allSettled(['BR','US'].map(async country=>{const query=new URLSearchParams(params);query.set('country',country);query.set('limit','50');const r=await fetch('https://itunes.apple.com/search?'+query,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});if(!r.ok)return [];return (await r.json()).results||[]}));
- return matchStore(lists.flatMap(x=>x.status==='fulfilled'?x.value:[]),info,duration)
+ const items=lists.flatMap(x=>x.status==='fulfilled'?x.value:[]);
+ const hit=matchStore(items,info,duration);if(hit)return hit;
+ // Independent catalogue, including title and artist in either filename order.
+ const q=new URLSearchParams({query:'recording:"'+String(info.title||'').replace(/["\\]/g,'')+'"'+(info.artist?' AND artist:"'+String(info.artist).replace(/["\\]/g,'')+'"':''),fmt:'json',limit:'20'});
+ try{const r=await fetch('https://musicbrainz.org/ws/2/recording?'+q,{signal:AbortSignal.timeout(9000)});if(!r.ok)return null;const data=await r.json();const rows=(data.recordings||[]).filter(v=>clean(v.title)===clean(info.title)&&clean(v['artist-credit']?.map(a=>a.name).join(' '))===clean(info.artist)&&Math.abs(v.length/1000-duration)<4);const v=rows[0];if(!v)return null;const release=v.releases?.find(x=>x.status==='Official')||v.releases?.[0];return {title:v.title,artist:v['artist-credit'].map(a=>a.name).join(' '),album:release?.title,source:'MusicBrainz · nome e duração',images:release?['https://coverartarchive.org/release/'+release.id+'/front-500']:[]}}catch{return null}
 }
 export async function fetchArt(url){
  const u=new URL(url);
- if(u.protocol!=='https:'||!/(^|\.)(mzstatic\.com|scdn\.co|dzcdn\.net)$/.test(u.hostname))throw Error('Origem não suportada');
+ if(u.protocol!=='https:'||!/(^|\.)(mzstatic\.com|scdn\.co|dzcdn\.net|coverartarchive\.org)$/.test(u.hostname))throw Error('Origem não suportada');
  const r=await fetch(u,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('Imagem indisponível');
  const blob=await r.blob();
