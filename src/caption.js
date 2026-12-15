@@ -1,31 +1,68 @@
 import {parseCaptions,signals} from './model.js';
 const clamp=v=>Math.min(1,Math.max(0,v));
-export function current(p,frame){
+const smooth=v=>{const k=clamp(v);return k*k*(3-2*k)};
+const normalized=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function phraseState(p,frame){
  const t=frame/p.fps-(p.offset||0);
  const list=p.lines?.length?p.lines:parseCaptions(p.captionText);
  const i=list.findLastIndex(l=>l.time<=t),l=list[i];
- if(!l)return null;
- const end=l.end??l.time+4,next=list[i+1]?.time??Infinity;
- if(t>=end&&next-end>1.2)return null;
- const values=l.text.trim().split(/\s+/);
- const words=l.words?.length?l.words:values.map((value,j)=>({value,at:l.time+j*Math.min(.29,(end-l.time)/values.length)}));
- return {words,t,i,start:l.time,end:Math.min(end,next)}
+ if(!l)return {stage:'intro',t};
+ const next=list[i+1]?.time??Infinity;
+ const end=Math.min(next,l.end??l.time+4);
+ const prev=list[i-1];
+ const gap=prev?Math.max(0,l.time-(prev.end??prev.time+4)):0;
+ const repeat=!!prev&&normalized(l.text)===normalized(prev.text);
+ const at=l.time+(p.offset||0)+(p.start||0);
+ const a=p.analysis,sig=signals(a,at);
+ // Search just before the vocal entrance. The audio decides the motion, not the cue time.
+ const attack=(a?.beats||[]).findLast(b=>b<=at+.09&&b>=at-Math.min(.72,.2+gap));
+ const impact=attack!=null&&(gap>.24||sig.bass>.51||sig.energy>.69);
+ const effect=repeat?'echo':impact?'impact':gap>.46?'unfold':sig.energy>.59?'glide':'rise';
+ const stage=t>=end?'break':'lyric';
+ return {stage,t,i,start:l.time,end,next,effect,impact,repeat,sig,
+ words:l.text.trim().split(/\s+/).map(value=>({value}))}
 }
-// Fixed row coordinates: changing the highlight must never reflow a phrase.
+export function current(p,frame){
+ const state=phraseState(p,frame);
+ return state.stage==='lyric'?state:null
+}
+export function atmosphere(c,p,state,w,h,light,opacity=1){
+ const {t,i,end,stage}=state;
+ const s=signals(p.analysis,p.start+t+(p.offset||0));
+ const intensity=p.intensity??.8;
+ const pause=stage==='break'?smooth((t-end)/.42):0;
+ const pulse=s.beat*intensity;
+ const colors=p.theme==='surf'?['#256581','#335455']:p.theme==='dub'?['#72435a','#553d79']:['#386459','#9c562c'];
+ c.save();c.globalAlpha=opacity;
+ c.fillStyle=light?'#f2eee4':'#101012';c.fillRect(0,0,w,h);
+ const x=w*(.47+.32*Math.cos(t*.61)),y=h*(.48+.34*Math.sin(t*.83));
+ const radius=Math.max(w,h)*(.66+.05*pulse+.1*s.bass);
+ const glow=c.createRadialGradient(x,y,0,x,y,radius);
+ glow.addColorStop(0,colors[Math.floor(i/3)%2]);glow.addColorStop(1,'transparent');
+ c.globalAlpha=opacity*((light?.085:.22)+pause*.31+pulse*(.055+.18*pause));
+ c.fillStyle=glow;c.fillRect(0,0,w,h);
+ c.restore()
+}
 export function drawCaption(c,p,cap,x,y,w,h,light=false){
- if(!cap)return;
- const {words,t,i,start,end}=cap;
- const age=t-start,enter=1-(1-clamp(age/.22))**3;
- const sig=signals(p.analysis,p.start+start);
- const tone=light?['#963c25','#00626b','#783450','#284c86']:['#ffcf7c','#9cebd6','#ff9eb1','#9fcaff'];
- const accent=tone[(i+Math.floor(sig.bass*4)+Math.round(p.analysis?.bpm||0))%tone.length],ink=light?'#181819':'#fffaf1';
+ if(!cap||cap.stage==='intro')return;
+ const {words,t,i,start,end,sig,effect}=cap;
+ const age=t-start,rest=Math.max(0,t-end);
+ const exit=smooth(rest/.38);
+ if(exit>=1)return;
+ const drive=clamp((.55+sig.energy*.55)*(p.intensity??.8));
+ const attack=effect==='impact';
+ const enter=1-(1-clamp(age/(attack?.22:.36)))**3;
+ const now=signals(p.analysis,p.start+t+(p.offset||0));
+ const tone=light?['#a43823','#095c65','#863956','#254a80']:['#ffcd80','#9fe9c8','#ff9e99','#91ccff'];
+ const accent=tone[(i+Math.round(p.analysis?.bpm||0))%4];
+ const ink=cap.repeat||attack||effect==='unfold'?accent:light?'#181819':'#fffaf1';
  const total=words.map(v=>v.value.toUpperCase());
- const count=Math.min(3,words.length,Math.max(1,Math.ceil(total.join(' ').length/(w/h>1.8?19:12))));
+ const count=Math.min(4,words.length,Math.max(1,Math.ceil(total.join(' ').length/(w/h>1.8?21:13))));
  c.save();c.translate(x,y);
- const drive=clamp((.45+sig.energy*.55)*p.intensity);
- const breath=1+Math.sin(Math.min(age,1)*Math.PI)*.011*drive;
- c.scale(breath,breath);c.textBaseline='middle';c.textAlign='left';
- c.font='100px Condensed, sans-serif';
+ const z=1+drive*((attack?.105:effect==='echo'?-.09:-.023)*(1-enter)+.009*now.beat+.023*exit);
+ c.scale(z,z);c.textBaseline='middle';c.textAlign='center';
+ const font=effect==='unfold'&&total.join(' ').length<=19?'Display, Georgia, serif':'Condensed, sans-serif';
+ c.font='100px '+font;
  const length=a=>c.measureText(a.join(' ')).width;
  const rows=[];let from=0;
  for(let j=0;j<count;j++){
@@ -35,37 +72,55 @@ export function drawCaption(c,p,cap,x,y,w,h,light=false){
  to=from+1;
  while(to<total.length-left+1&&Math.abs(length(total.slice(from,to+1))-ideal)<Math.abs(length(total.slice(from,to))-ideal))to++;
  }
- rows.push({from,to,width:length(total.slice(from,to))});from=to
+ rows.push({text:total.slice(from,to).join(' '),width:length(total.slice(from,to))});from=to
  }
- const size=Math.min(h/(count*1.24),w*96/Math.max(1,...rows.map(r=>r.width)),w*.26);
- const hot=Math.max(0,words.findLastIndex(q=>q.at<=t));
- const step=size*1.23;
- const center=p.layout!=='kinetic'||count<2||i%3===1;
- c.font=size+'px Condensed, sans-serif';
- if(!light){c.shadowColor='#050408cc';c.shadowBlur=size*.07;c.shadowOffsetY=size*.028}
- rows.forEach(({from,to,width},j)=>{
- const slide=(1-enter)*(j%2?-1:1)*size*.13*drive;
- const origin=center?-width*size/200:-Math.max(...rows.map(r=>r.width))*size/200;
- const baseline=(j-(count-1)/2)*step;
- for(let k=from;k<to;k++){
- const pos=origin+slide+c.measureText(total.slice(from,k).join(' ')+(k>from?' ':'')).width;
- const active=k===hot;
- const ripple=active?Math.sin(Math.PI*clamp((t-words[k].at)/.26)):0;
- c.fillStyle=active?accent:ink;c.globalAlpha=(k>hot?.80:1)*(.87+enter*.13);
- c.fillText(total[k],pos,baseline+size*(.07*(1-enter)-.035*ripple));
- if(active){
- const progress=clamp((t-words[k].at)/Math.max(.08,(words[k+1]?.at??end)-words[k].at));
- c.globalAlpha=.9;c.fillRect(pos,baseline+size*.54,c.measureText(total[k]).width*(1-(1-progress)**2),size*.034)
+ const size=Math.min(h/(count*1.28),w*94/Math.max(1,...rows.map(r=>r.width)),w*.26);
+ c.font=size+'px '+font;
+ if(!light){c.shadowColor='#08060880';c.shadowBlur=size*.052;c.shadowOffsetY=size*.022}
+ const alpha=(1-exit)*(.82+.18*enter);
+ rows.forEach(({text},j)=>{
+ const dir=j%2?-1:1;
+ const delta=drive*(1-enter)*size;
+ const dx=effect==='glide'?dir*delta*.34:effect==='echo'?-delta*.21:0;
+ const dy=(effect==='rise'?.32:effect==='unfold'?dir*.42:0)*delta;
+ const baseline=(j-(count-1)/2)*size*1.24+dy-size*.16*exit;
+ if((attack||effect==='echo')&&age<.42){
+ const k=smooth(age/.42);c.lineWidth=Math.max(1,size*.009);c.strokeStyle=accent;
+ c.globalAlpha=drive*(1-k)*.35*alpha;
+ c.strokeText(text,dx+dir*k*size*.23,baseline-k*size*.14)
  }
- }
+ c.globalAlpha=alpha;c.fillStyle=ink;c.fillText(text,dx,baseline)
  });
- if(t>end){
- const f=clamp((t-end)/1.15);
- c.globalAlpha=Math.sin(Math.PI*f)*.82;c.fillStyle=accent;
- for(let j=-2;j<=2;j++){
- const rise=size*.05*(1.25+Math.sin(f*6+j*.93));
- c.fillRect(j*size*.105-size*.027,h*.49-rise,size*.054,rise)
+ c.restore()
+}
+// Off-axis light passing through a record groove. No position or lyric tracking.
+export function interlude(c,p,state,w,h,light){
+ if(state.stage!=='break')return;
+ const time=state.t+(p.offset||0),age=state.t-state.end;
+ const sig=signals(p.analysis,p.start+time);
+ const strength=clamp(p.intensity??.8);
+ const k=smooth(age/.35)*(1-smooth(1-(state.next-state.t)/.23))*strength;
+ if(k<=0)return;
+ const s=Math.min(w,h);
+ const hue=light?['#114355','#a84125','#69446e']:['#f4ab76','#7fc6ba','#bb91dd'];
+ const ink=hue[state.i%3];
+ c.save();c.globalCompositeOperation=light?'multiply':'screen';
+ c.translate(w*(.51+.13*Math.sin(time*.83)),h*(.55+.09*Math.cos(time)));
+ c.rotate(-.34+.15*Math.sin(time*.76));
+ const speed=1+sig.beat*.061;
+ c.scale(speed,speed);
+ c.strokeStyle=ink;
+ for(let j=0;j<23;j++){
+ const u=j/22;
+ c.globalAlpha=k*(.13+.27*sig.beat)*Math.sin(u*Math.PI);
+ c.lineWidth=s*(.0013+.0015*sig.energy);
+ c.beginPath();
+ for(let n=-48;n<=48;n++){
+ const v=n/48,x=w*v;
+ const y=s*((u-.5)*.64*Math.cos(v*4+age*.94)+(.11+.05*sig.bass)*Math.sin(v*5+u*2.8+time*1.6));
+ c.lineTo(x,y)
  }
+ c.stroke()
  }
  c.restore()
 }

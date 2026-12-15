@@ -1,4 +1,4 @@
-import {current,drawCaption} from './caption.js';
+import {phraseState,interlude,drawCaption} from './caption.js';
 import {kinetic} from './kinetic.js';
 import {paint as vinyl} from './vinyl.js';
 import {signals,parseCaptions} from './model.js';
@@ -46,7 +46,8 @@ export function paint(c,p,frame,cover){
  const sig=signals(p.analysis,p.start+t),beat=p.intensity*sig.beat;
  const [a,b]=({roots:['#8bffae','#fc629e'],surf:['#64f5ff','#437afa'],dub:['#c59aff','#f546c6']})[p.theme];
  const bg=photos[shot.photo]||photos.find(Boolean)||cover,img=cover||bg,W=c.canvas.width,H=c.canvas.height,wide=W>H,S=Math.min(W,H),cx=W/2,cy=H/2;
- const line=current(p,frame);
+ const state=phraseState(p,frame);
+ const line=state.stage!=='intro'?state:null;
  const words=(line?.text||p.title||'RAI MOTION').trim().split(/\s+/);
  c.save();c.fillStyle='#09090e';c.fillRect(0,0,W,H);
  if(!bg){c.fillStyle='white';c.font='38px Arial';c.fillText(p.loaded?'Importe uma capa para continuar':'Carregando fotos…',60,100);c.restore();return}
@@ -56,7 +57,7 @@ export function paint(c,p,frame,cover){
  const shade=c.createLinearGradient(0,0,0,H);shade.addColorStop(0,'#070a1026');shade.addColorStop(.45,'#090a1108');shade.addColorStop(1,'#050812cd');box(c,0,0,W,H,0,shade);
  if(line){
  box(c,0,0,W,H,0,'#08081265');
- drawCaption(c,p,line,cx,H*.61,W*.81,H*.44)
+ interlude(c,p,line,W,H,false);drawCaption(c,p,line,cx,H*.61,W*.81,H*.44)
  }else if(idx===0||idx===7||idx===5){
  c.save();c.shadowColor='#0008';c.shadowBlur=18;
  const baseline=H*.82+(1-enter)*24;

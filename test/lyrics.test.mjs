@@ -95,3 +95,19 @@ test('Mantém entradas de linhas curtas sem juntar frases do catálogo',()=>{
  const lines=timed(lrc('[00:00.00] Sol\n[00:01.00] Mar'),0,3);
  assert.deepEqual(lines.map(l=>l.text),['Sol','Mar']);
 });
+import {phraseState,drawCaption} from '../src/caption.js';
+test('Repetição, intervalo e batida mudam a animação, não os tempos',()=>{
+ const p={fps:30,start:0,lines:[{time:1,end:2,text:'Outra vez'},{time:2,end:3,text:'Outra vez!'},{time:7,end:8,text:'Uma nova ideia'}],analysis:{beats:[6.87]}};
+ assert.equal(phraseState(p,29).stage,'intro');assert.equal(phraseState(p,30).stage,'lyric');
+ assert.equal(phraseState(p,60).effect,'echo');
+ assert.equal(phraseState(p,209).stage,'break');
+ assert.equal(phraseState(p,210).effect,'impact');
+ assert.equal(phraseState(p,900).stage,'break');
+});
+test('Nenhum marcador de palavra, mesmo com tempos individuais',()=>{
+ const p={fps:30,start:0,lines:[{time:0,end:2,text:'Sol e mar',words:[{at:0,value:'Sol'}]}],intensity:1};
+ const seen=[];
+ const c={save(){},restore(){},translate(){},scale(){},measureText:s=>({width:50*s.length}),fillText:t=>seen.push(t)};
+ for(const f of [0,30])drawCaption(c,p,current(p,f),0,0,800,400);
+ assert.deepEqual(seen,['SOL E MAR','SOL E MAR'])
+});

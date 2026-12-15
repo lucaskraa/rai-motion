@@ -134,7 +134,7 @@ function App(){
  clearTimeout(stop);if(closed)return;
 const shift=syncShift(audio.analysis,rows);
  full=rows.map(r=>({...r,time:Math.max(0,r.time+shift)}));
- source='LRCLIB · tempos por palavra estimados'+(shift?' · ajuste '+Math.round(shift*1000)+' ms':'');
+ source='LRCLIB · frases sincronizadas'+(shift?' · ajuste '+Math.round(shift*1000)+' ms':'');
  }
  cues.current=full;
  if(autoCut.current&&full.length){
@@ -265,7 +265,7 @@ const shift=syncShift(audio.analysis,rows);
  <div className="section"><h3>RECORTE</h3><label>Seleção automática<select disabled={!audio||blocked} value={choice} onChange={e=>selectCut(e.target.value)}><option disabled value="manual">Manual</option><option value="30">Destaque · 30 s</option><option value="60">Destaque · 1 min</option><option value="90">Destaque · 1 min 30 s</option><option value="all">Faixa inteira</option></select></label>{p.duration>95&&<small>Exportações longas exigem mais memória. Prefira 30 FPS.</small>}<label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(audio?.duration??60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>{autoCut.current=false;choose('manual');set('duration',Math.max(1,Math.min(+e.target.value,audio?.duration??60,(audio?.duration??60)-p.start)))}}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
  <div className="section"><h3>LETRA AUTOMÁTICA</h3><button className="lyricsAction" disabled={!audio||blocked||listening||!!audio.subtitles} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra sincronizada</button><small>Consulta o LRCLIB com título e artista.</small><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<div className="nudge"><button onClick={()=>set('offset',Math.max(-2,(p.offset||0)-.1))}>Adiantar 0,1 s</button><button onClick={()=>set('offset',Math.min(2,(p.offset||0)+.1))}>Atrasar 0,1 s</button></div><label>Ajuste da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
- </main><footer><span>RAI MOTION · v1.4</span><span>Processamento no navegador</span></footer>
+ </main><footer><span>RAI MOTION · v1.5</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

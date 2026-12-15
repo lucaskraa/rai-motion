@@ -32,3 +32,6 @@ Ao autorizar a identificação automática, a busca de letra pelo LRCLIB também
 
 ### 1.4
 Seleção de destaque em torno de 30, 60 (padrão) ou 90 segundos, ou faixa inteira dentro do limite de importação de 10 minutos. Exportar a faixa completa pode exceder a memória disponível, especialmente em 60 fps. Com letra sincronizada, compara entradas vocais, repetições e energia. Sem catálogo usa energia e batidas. Os quatro modelos usam o mesmo relógio para as legendas comuns; o mapa de referência especial continua no modelo original. Para o catálogo o ajuste automático estima um deslocamento único pelas subidas consistentes de energia nas bandas médias; não isola a voz. Tempos por palavra são estimados quando só existem linhas. Ajuste manual de 100 ms nos botões ou de 10 ms na barra.
+
+### 1.5
+A capa e o vinil só aparecem antes da primeira frase ou quando não há letra. Sem introdução instrumental, o texto tem prioridade desde o primeiro quadro. Depois da primeira entrada, intervalos recebem transições de luz e curvas inspiradas nos sulcos do vinil. Os quatro modelos aplicam movimento à frase inteira: repetição, pausa, energia e batidas determinam o efeito sem alterar o tempo do texto. Sem marcação de palavras ou barra de karaokê. A edição de referência mantém o mapa de tempos, com os novos efeitos por frase.
