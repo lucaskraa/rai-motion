@@ -1,3 +1,4 @@
+import {identity,catalog,recognize} from './identify.js';
 import {Folder} from "./Folder.jsx";
 import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -27,6 +28,37 @@ function App(){
  const face=await new FontFace(family,'url(./type/'+file+'.woff2)').load();document.fonts.add(face)
  })).then(()=>setLoaded(true))},[]);
  const [online,setOnline]=useState(false);
+ const [soundID,setSoundID]=useState(false),[token,setToken]=useState(''),[credit,setCredit]=useState('');
+ async function identify(base,duration,start,bySound){
+ let info=base;
+ if(bySound){
+ setBusy('identifying');
+ try{
+ const length=Math.min(12,duration);
+ const at=Math.min(duration-length,start||Math.min(30,duration*.28));
+ const hit=await recognize(await vocalSamples(at,length),token);
+ if(hit)return hit;
+ info={...base,source:'Sem correspondência pelo som · '+base.source};
+ }catch(e){info={...base,source:(e.message.startsWith('AudD')?e.message:'AudD indisponível.')+' '+base.source}}
+ }
+ if(online&&base.source!=='Metadados da faixa'){
+ setBusy('catalog');
+ try{return (await catalog(base,duration))||info}catch{}
+ }
+ return info
+ }
+ async function again(){
+ if(!audio||busy)return;
+ setError('');
+ try{
+ const id=await identify({title:settings.title,artist:settings.artist,source:'Confira o título e o artista.'},audio.duration,settings.start,soundID);
+ setCredit(id.source);
+ if(id.artist!==settings.artist||id.title!==settings.title){
+ setP(x=>({...x,artist:id.artist,title:id.title,year:id.year||x.year}));
+ if(online&&!audio.subtitles)retry(x=>x+1)
+ }
+ }finally{setBusy('')}
+ }
  const [language,setLanguage]=useState('auto');
  const [voice,setVoice]=useState(''),[attempt,retry]=useState(0),[listening,setListening]=useState(false);
  useEffect(()=>{
@@ -91,13 +123,14 @@ function App(){
  if(type==='audio'){
  const reference=await matches(file);result.reference=reference;
  const duration=reference||result.duration<=60?result.duration:24,start=reference||result.duration<=60?0:excerpt(result.analysis,result.duration,duration);
- const parts=result.name.replace(/\.[^.]+$/,'') .replace(/[_]+/g,' ').replace(/[(\[](?:official |vídeo |video )?(?:music video|video|vídeo oficial|audio|áudio|lyrics|clipe oficial|hd|4k)[)\]]/ig,'').trim().split(/\s+[-–—]\s+/);
  const meta=await tags(file);result.meta=meta;
  if(reference){meta.title='Bam Bam';meta.artist='Sister Nancy';meta.year=1982;meta.image=await jacket(result.url).catch(()=>null)}
- const artist=meta.artist||(parts.length>1?parts.shift():'');
+ const base=identity(result.name,meta);
+ const id=reference?{...base,source:'Edição de referência'}:await identify(base,result.duration,start,soundID);
+ const {artist}=id;setCredit(id.source);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
- setAudio(result);setP(x=>({...x,offset:0,reference,layout:'kinetic',year:meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:(meta.title||parts.join(' – ')).slice(0,60),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))}
+ setAudio(result);setP(x=>({...x,offset:0,reference,layout:'kinetic',year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:id.title.slice(0,90),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))}
  else{setCover(file.name);setP(x=>({...x,coverId:result.id,coverUrl:result.url}))}
  }catch(e){setError(e.message)}finally{setBusy('')}};
  const importSubs=async e=>{
@@ -127,14 +160,20 @@ function App(){
  return <div className="studio">
  <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">{p.title} <span className="live-dot"/> Local</span><button className="primary" disabled={blocked||!loaded||listening} onClick={render}>{job?.status==='rendering'?Math.floor(job.progress*100)+'%':job?.url?'Gerar de novo':'Exportar MP4 ↗'}</button></header>
  <div className="delivery" role="status" aria-live="polite">
- <div>{rendering?<>Gerando MP4 · {Math.floor(job.progress*100)}% <progress max={1} value={job.progress}/></>:busy?'Importando arquivo…':listening?voice:job?.url?(sent?'Download solicitado · confira Ctrl + J ou a pasta Downloads':'MP4 pronto · clique para salvar no computador'):audio?voice:'Importe uma música para começar'}</div>
+ <div>{rendering?<>Gerando MP4 · {Math.floor(job.progress*100)}% <progress max={1} value={job.progress}/></>:busy==='identifying'?'Identificando pelo som…':busy==='catalog'?'Consultando catálogo…':busy?'Importando arquivo…':listening?voice:job?.url?(sent?'Download solicitado · confira Ctrl + J ou a pasta Downloads':'MP4 pronto · clique para salvar no computador'):audio?voice:'Importe uma música para começar'}</div>
  {last&&<a className="primary" title={last.name} href={last.url} download={last.name} onClick={()=>setSent(true)}>{job?.url?(sent?'Baixar novamente':'Baixar MP4 ↓'):'Baixar versão anterior ↓'}</a>}
  </div>
  <main inert={rendering?"":undefined}>
  <aside className="left"><h2>Mídia e estilo</h2><div className="section"><h3>MÍDIA</h3>
  <input ref={audioInput} type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/>
  <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'MP3, WAV, M4A ou MP4'}</small></span><em>+</em></button>
- <Folder load={load} blocked={blocked} /><label className="check"><input type="checkbox" checked={online} disabled={blocked} onChange={e=>setOnline(e.target.checked)}/> Enviar título e artista ao LRCLIB para buscar letra</label><label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="auto">Automático</option><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="italian">Italiano</option><option value="german">Deutsch</option><option value="japanese">日本語</option><option value="korean">한국어</option></select></label><div className="ai" role="status">{audio?voice:'Importe a música. O MP4 é preparado automaticamente, mesmo sem letra. A IA baixa cerca de 65 MB na primeira vez.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>{online?'Buscar de novo':'Refazer letra'}</button>}</div>
+ <div className="recognition">
+ <label className="check"><input type="checkbox" disabled={blocked} checked={soundID} onChange={e=>setSoundID(e.target.checked)}/> Identificar pelo som</label>
+ <small>Se ativado, envia até 12 s de cada música ao AudD para buscar artista e título.</small>
+ {soundID&&<details><summary>Chave AudD (opcional)</summary><input type="password" autoComplete="off" placeholder="Só nesta aba" value={token} onChange={e=>setToken(e.target.value)}/></details>}
+ {audio&&<><small role="status">{credit}</small><b>{p.artist||'Artista não identificado'} · {p.title}</b>
+ {(soundID||online)&&<button disabled={blocked||listening} onClick={again}>Identificar faixa atual</button>}</>}
+ </div><Folder load={load} blocked={blocked} /><label className="check"><input type="checkbox" checked={online} disabled={blocked} onChange={e=>setOnline(e.target.checked)}/> Buscar faixa e letra no LRCLIB (envia título e artista)</label><label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="auto">Automático</option><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="italian">Italiano</option><option value="german">Deutsch</option><option value="japanese">日本語</option><option value="korean">한국어</option></select></label><div className="ai" role="status">{audio?voice:'Importe a música. O MP4 é preparado automaticamente, mesmo sem letra. A IA baixa cerca de 65 MB na primeira vez.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>{online?'Buscar de novo':'Refazer letra'}</button>}</div>
  <input ref={coverInput} type="file" accept="image/*" hidden onChange={e=>load('cover',e.target.files[0])}/>
  <button disabled={blocked} className="media" onClick={()=>coverInput.current.click()}>{p.coverUrl?<img className="thumb" src={p.coverUrl}/>:<span className="media-icon">▧</span>}<span><b>{busy==='cover'?'Importando…':cover||'Importar capa'}</b><small>JPG, PNG, WEBP</small></span><em>+</em></button>
  </div><div className="section"><h3>IDENTIDADE</h3><label>Faixa<input value={p.title} maxLength={60} onChange={e=>set('title',e.target.value)}/></label><label>Artista<input value={p.artist} maxLength={60} onChange={e=>set('artist',e.target.value)}/></label></div>
@@ -148,7 +187,7 @@ function App(){
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(audio?.reference?63:60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,audio?.reference?63:60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
  <div className="section"><h3>LETRA AUTOMÁTICA</h3><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
- </main><footer><span>RAI MOTION · v0.9</span><span>Processamento no navegador</span></footer>
+ </main><footer><span>RAI MOTION · v1.0</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

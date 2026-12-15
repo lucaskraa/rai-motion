@@ -18,14 +18,8 @@ export function kinetic(c,p,frame,cover){
  c.save();c.textAlign='center';c.textBaseline='middle';
  const active=line&&t<(line.end??line.time+4);
  if(active&&line.rows){poster(c,line,t,w,h,beat);c.restore();return}
- if(!active&&!lines.length&&t>4&&!cover){
- c.fillStyle='#08080a';c.fillRect(0,0,w,h);
- if(!lines.length){
- const wave=signals(p.analysis,t+p.start);
- for(let n=0;n<24;n++){const d=(.015+.23*wave.bands[n])*s;c.fillStyle=accent;c.fillRect(w*.14+n*w*.03,h*.55-d/2,w*.016,d)}
- write(c,p.title,w/2,h*.29,s*.085,w*.8,'#fafafa')
- }else if(t>line.end&&t-line.end<.18){c.globalAlpha=1-(t-line.end)/.18;write(c,'✦',w/2,h/2,s*.12,w,accent)}
- c.restore();return
+ if(!active&&!p.reference){
+ sleeve(c,p,w,h,t,cover,beat);c.restore();return
  }
  const sig=signals(p.analysis,p.start+(line?.time||0));
  const light=active&&(i===0||sig.energy+sig.bass*.3<.73);
@@ -60,7 +54,7 @@ export function kinetic(c,p,frame,cover){
  const vocal=line.words?.length?line.words:line.text.split(/\s+/).map((value,j)=>({value,at:line.time+j*.26}));
  const rows=compose(vocal,w<h);
  const style=light?(sig.bass>.62?'scarlet':'paper'):sig.energy>.78?'rose':p.theme==='surf'?'blue':p.theme==='roots'?'islandText':'red';
- poster(c,{rows,style,text:line.text,custom:true},t,w,h,beat);
+ poster(c,{rows,style,text:line.text,custom:true,side:sig.bass>.52?1:-1},t,w,h,beat);
  if(t<2.5){c.textAlign='center';write(c,[p.artist,p.title].filter(Boolean).join('   /   '),w/2,h*.948,s*.037,w*.85,light?'#333':'#eee')}
  }
  c.restore()
@@ -93,6 +87,10 @@ function poster(c,line,t,w,h,pulse){
  const fit=Math.min(maxW/natural,single?(serif?.74:.91):.99);
  const center=single||style==='roots'||rows.length===2;
  c.translate(center?w/2:left+natural*fit/2,cy+(1-entry)*cell*.037);
+ if(line.custom){
+ const shift=(1-entry)*h*.032;
+ c.translate((j%2?-1:1)*line.side*shift,shift*.45);
+ }
  const zoom=1+.009*(1-entry)+pulse*.0015;
  c.scale(fit*zoom,zoom*(line.custom?Math.min(1,fit*1.42):1));c.globalAlpha=.3+.7*entry;
  c.fillStyle=last?accent:ink;
@@ -109,7 +107,7 @@ function poster(c,line,t,w,h,pulse){
  tokens.forEach((q,k)=>{
  if(q.at>t)return;
  const prefix=tokens.slice(0,k).map(x=>x.value.toUpperCase()+' ').join('');
- c.globalAlpha=.25+.75*ease((t-q.at)/.16);
+ c.globalAlpha=.78+.22*ease((t-q.at)/.095);
  c.fillText(q.value.toUpperCase(),-natural/2+c.measureText(prefix).width,0)
  })
  }else c.fillText(text,0,0);
@@ -131,4 +129,43 @@ export function compose(words,vertical){
  }
  }
  return rows
+}
+// Sleeve and record share the audio clock, including during a seek.
+function sleeve(c,p,w,h,t,cover,beat){
+ const s=Math.min(w,h),wide=w>h*1.24;
+ const ink='#191815',paper='#eee9dc',tone=({roots:'#e59542',surf:'#78b4c6',dub:'#e77666'})[p.theme]||paper;
+ const a=ease(t/.8),r=s*(wide?.336:.352),x=wide?w*.742:w*.5,y=wide?h*.5:h*.31+s*.035;
+ c.save();c.fillStyle=paper;c.fillRect(0,0,w,h);
+ c.translate(x+(1-a)*r*.19,y);
+ const sc=1+.014*Math.sin(t*1.23)+.009*beat;c.scale(sc,sc);
+ function disk(rad,color){c.fillStyle=color;c.beginPath();c.arc(0,0,rad,0,Math.PI*2);c.fill()}
+ c.shadowColor='#180f0844';c.shadowBlur=s*.034;c.shadowOffsetY=s*.018;disk(r,ink);c.shadowColor='transparent';
+ const shine=c.createConicGradient(.24+Math.sin(t*.6)*.09,0,0);
+ ['#131315','#444447','#0e0e10','#242425','#131315','#404042','#0e0e10','#242425','#131315'].forEach((v,i)=>shine.addColorStop(i/8,v));
+ disk(r*.995,shine);
+ for(let k=0;k<48;k++){
+ c.beginPath();c.arc(0,0,r*(.39+k*.012),0,Math.PI*2);c.lineWidth=s*.0012;c.strokeStyle=k%11?'#ffffff14':'#070709ab';c.stroke()
+ }
+ c.save();c.rotate(t*1.15);disk(r*.35,tone);
+ if(cover){c.clip();const m=Math.min(cover.width,cover.height);c.drawImage(cover,(cover.width-m)/2,(cover.height-m)/2,m,m,-r*.35,-r*.35,r*.7,r*.7)}
+ else{write(c,'RAI',0,-r*.147,r*.167,r*.47,ink);write(c,'M O T I O N',0,r*.13,r*.056,r*.47,ink)}
+ disk(r*.03,paper);c.restore();c.restore();
+ c.save();c.textAlign=wide?'left':'center';
+ const left=wide?w*.067:w*.5,top=wide?h*.5:h*.76,span=wide?w*.438:w*.825;
+ const words=(p.title||'RAI MOTION').toUpperCase().split(/\s+/);
+ let cut=0,best=Infinity;
+ if(words.join(' ').length>12)for(let i=1;i<words.length;i++){
+ const diff=Math.abs(words.slice(0,i).join(' ').length-words.slice(i).join(' ').length);
+ if(diff<best){cut=i;best=diff}
+ }
+ const rows=cut?[words.slice(0,cut).join(' '),words.slice(cut).join(' ')]:[words.join(' ')];
+ const size=Math.min(s*.153,h*.105+(wide?s*.05:0),span/(Math.max(...rows.map(l=>l.length))*.495));
+ const step=size*1.16;
+ const y0=top-(rows.length-1)*step/2;
+ c.globalAlpha=.35+.65*a;
+ write(c,p.artist||'RAI MOTION',left,y0-step*.65-s*.062,s*.061,span,ink,'Sleeve, sans-serif');
+ rows.forEach((v,i)=>write(c,v,left,y0+step*i+(1-ease((t-i*.07)/.6))*s*.033,size,span,ink));
+ const b=signals(p.analysis,p.start+t).bands,base=y0+step*(rows.length-1)+step*.65+s*.06;
+ b.forEach((v,i)=>{const d=s*(.005+.056*v);c.fillStyle=tone;c.fillRect(left+(wide?0:-span*.23)+i*span*.019,base-d/2,span*.012,d)});
+ c.restore()
 }

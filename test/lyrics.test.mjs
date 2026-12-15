@@ -27,3 +27,16 @@ test('Preserva o instante das palavras e agrupa pausas',()=>{
  assert.deepEqual(rows.map(r=>r.text),['CORAÇÃO','DO MAR']);
  assert.deepEqual(rows.flatMap(r=>r.tokens),words)
 });
+import {candidate,identity,wav} from '../src/identify.js';
+test('identidade e acentos',()=>{
+ assert.equal(identity('01 - João – Canção (Clipe Oficial).mp3').artist,'João');
+ assert.equal(identity('001.mp3',{albumartist:'João',title:'Mar'}).artist,'João');
+ const item={trackName:'Canção',artistName:'João',duration:159};
+ assert.equal(candidate([item],{title:'Cancao'},160).artist,'João');
+ assert.equal(candidate([item,{...item,artistName:'Maria'}],{title:'Cancao'},160),null);
+ assert.equal(candidate([item],{title:'Cancao'},140),null)
+});
+test('trecho WAV de doze segundos',async()=>{
+ const data=new DataView(await wav(new Float32Array(12*16000)).arrayBuffer());
+ assert.equal(data.getUint32(24,true),16000);assert.equal(data.byteLength,384044)
+});

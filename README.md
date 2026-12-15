@@ -17,3 +17,6 @@ Fontes Oswald, Bodoni Moda e Josefin Sans em public/type com licenças. Moviment
 
 ### 0.9
 Use Acompanhar pasta no Chrome/Edge para escolher uma subpasta de músicas. Leitura local, sem recursão, a cada 6 s com a aba ativa. A última exportação permanece disponível durante a sessão até a próxima geração. O link solicita o download, não verifica o disco. Faixas de até 60 s usam a duração total, faixas maiores começam com recorte automático de 24 s. A detecção de idioma do Whisper prioriza PT/EN/ES em caso de dúvida e pode errar; escolha o idioma ou importe letra com tempos se necessário. O fluxo automático gera um MP4 mesmo sem letra. Para Pages inclua voice-v9.js.
+
+### 1.0
+Identidade local por metadados ou nome de arquivo. Identificar pelo som é opcional e envia até 12 segundos em WAV mono a api.audd.io. Disponibilidade e cota dependem do serviço. A chave pessoal opcional fica na memória da aba. A opção LRCLIB envia artista e título (podem vir do nome do arquivo) e verifica a duração; catálogo e reconhecimento pelo som são independentes da transcrição local. Para conferir a origem da identificação veja o painel de mídia. O visual nas pausas usa a capa real quando houver, o movimento do disco e a energia por banda, exceto na edição especial de referência.
