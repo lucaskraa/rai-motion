@@ -1,5 +1,6 @@
+import {current,drawCaption} from './caption.js';
 import {palettes,signals,parseCaptions} from './model.js';
-import {Vector3,Euler} from 'three';
+import {recordPose} from './kinetic.js';
 const tau=Math.PI*2;
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 export function paint(c,p,frame,cover){
@@ -14,20 +15,19 @@ export function paint(c,p,frame,cover){
  c.globalAlpha=.17;disk(W*.36,H*.34,330+s.bass*50*p.intensity,a.accent);c.globalAlpha=1;
  for(let j=0;j<21;j++){c.strokeStyle=a.light+'28';c.lineWidth=2;c.beginPath();for(let x=0;x<=W;x+=8)c.lineTo(x,H*.615+j*10+Math.sin(x*.007+t+j*.08)*(35+40*s.bass*p.intensity));c.stroke()}
  label('RAI   /   MOTION',72,81,27,a.light,410);c.textAlign='right';label('●   '+a.name.toUpperCase(),W-72,81,24,a.accent,350);c.textAlign='left';
- const type=p.layout==='type',caption=parseCaptions(p.captionText).filter(q=>q.time<=t).at(-1);
+ const type=p.layout==='type',caption=current(p,frame);
  if(!type){
  c.save();c.translate(wide?500:540,wide?510:square?370:670);
- const scale=(square?.66:wide?.88:1)*(1+pulse*.045+.027*Math.sin(t*1.5));c.scale(scale,scale);
- c.rotate(-.08+.055*Math.sin(.88*t));
- c.shadowColor='#0009';c.shadowBlur=42;c.shadowOffsetY=30;disk(155,0,335,'#090a0c');c.shadowBlur=0;c.shadowOffsetY=0;
- c.save();c.translate(155,0);c.rotate(t*1.4);
- for(let i=113;i<334;i+=4){c.strokeStyle=i%5?'#29292b':'#484846';c.lineWidth=1.6;c.beginPath();c.arc(0,0,i,0,tau);c.stroke()}
- for(let j=0;j<2;j++){c.beginPath();c.moveTo(0,0);c.arc(0,0,332,j*Math.PI-.22,j*Math.PI+.2);c.fillStyle='#ffffff10';c.fill()}
- disk(0,0,110,a.accent);disk(0,0,16,a.bg);c.restore();
- const rot=new Euler(.14*Math.sin(t*.75),.34*Math.cos(t*.9)+.14,-.04);
- const project=(x,y)=>{let v=new Vector3(x,y,0).applyEuler(rot);return [v.x*1800/(1800-v.z)-147,v.y*1800/(1800-v.z)]};
- const [x,y]=project(-320,-320),[bx,by]=project(320,-320),[dx,dy]=project(-320,320);
- c.transform((bx-x)/640,(by-y)/640,(dx-x)/640,(dy-y)/640,x,y);
+ const pose=recordPose(t),scale=square?.66:wide?.78:.86;
+ c.scale(scale,scale);c.translate(-214*pose.slide,0);
+ c.shadowColor='#0009';c.shadowBlur=25;c.shadowOffsetY=12;
+ c.save();c.translate(465*pose.slide,0);disk(0,0,312,'#090a0c');c.shadowBlur=0;c.shadowOffsetY=0;
+ c.rotate(pose.angle);
+ for(let i=113;i<312;i+=4){c.strokeStyle=i%5?'#29292b':'#484846';c.lineWidth=1.6;c.beginPath();c.arc(0,0,i,0,tau);c.stroke()}
+ for(let j=0;j<2;j++){c.beginPath();c.moveTo(0,0);c.arc(0,0,311,j*Math.PI-.22,j*Math.PI+.2);c.fillStyle='#ffffff10';c.fill()}
+ disk(0,0,110,a.accent);
+ if(p.coverUrl&&cover){c.save();c.clip();const d=Math.min(cover.width,cover.height);c.drawImage(cover,(cover.width-d)/2,(cover.height-d)/2,d,d,-110,-110,220,220);c.restore()}
+ disk(0,0,11,a.bg);c.restore();c.translate(-320,-320);
  rect(-7,-5,650,652,'#151411');rect(0,0,640,640,a.light);
  if(cover){const d=Math.min(cover.width,cover.height);c.drawImage(cover,(cover.width-d)/2,(cover.height-d)/2,d,d,0,0,640,640)}
  else{
@@ -38,10 +38,16 @@ export function paint(c,p,frame,cover){
  c.restore();
  }
  const x=wide&&!type?1000:82,y=type?H*.39:wide?450:square?695:1190,m=W-x-82;
+ if(caption){
+ const panel=wide&&!type;
+ const mid=panel?W*.754:W*.5;
+ const cy=type?H*.451:wide?H*.475:square?H*.652:H*.72;
+ const room=type?H*.49:wide?H*.43:square?H*.185:H*.21;
+ drawCaption(c,p,caption,mid,cy,panel?W*.408:W*.836,room);
+ }else{
  label(p.artist.toUpperCase(),x,y,32,a.accent,m);
- const text=(type&&caption?caption.text:p.title).toUpperCase();
- label(text,x,y+(type?165:112), (type?165:110)*(1+pulse*.045),a.light,m,900);
- if(!type&&caption)label(caption.text,x,y+180,47,a.light,m);
+ label(p.title.toUpperCase(),x,y+(type?165:112),type?165:110,a.light,m,900);
+ }
  const n=72;for(let i=0;i<n;i++){const b=s.bands[Math.floor(i/3)],height=7+Math.min(96,b*98*p.intensity*(.8+.2*Math.sin(i*7+t)));rect(80+i*(W-160)/n,H-190-height/2,(W-160)/n-5,height,i%9?a.accent:a.warm)}
  rect(80,H-112,W-160,4,'#ffffff40');rect(80,H-112,(W-160)*t/p.duration,4,a.accent);
  label(clock(t),80,H-56,26,a.light,180);c.textAlign='right';label(clock(p.duration),W-80,H-56,26,a.light,180);

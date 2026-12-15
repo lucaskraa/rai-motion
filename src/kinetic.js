@@ -1,3 +1,4 @@
+import {current,drawCaption} from './caption.js';
 import {parseCaptions,signals} from './model.js';
 const clamp=x=>Math.min(1,Math.max(0,x));
 const ease=x=>1-(1-clamp(x))**4;
@@ -19,7 +20,7 @@ export function kinetic(c,p,frame,cover){
  const next=lines[i+1]?.time??Infinity;
  const end=line?.end??(line?.time??0)+4;
  const gap=next-end;
- const active=line&&t<end+(!p.reference&&gap<2.6?Math.max(0,gap):0);
+ const active=line&&t<end+(!p.reference&&gap<=1.2?Math.max(0,gap):0);
  const clock=frame/p.fps;
  if(active&&line.rows){poster(c,line,t,w,h,beat);c.restore();return}
  if(!active&&!p.reference){
@@ -55,22 +56,17 @@ export function kinetic(c,p,frame,cover){
  if(w>h){write(c,p.year||'RAI',-s*.48,0,s*.068,s*.248,'#eee','Sleeve, sans-serif');write(c,p.reference?'03:17':Math.floor(p.duration/60)+':'+String(Math.floor(p.duration%60)).padStart(2,'0'),s*.48,0,s*.068,s*.248,'#eee','Sleeve, sans-serif')}
  }
  }else{
- const vocal=line.words?.length?line.words:line.text.split(/\s+/).map((value,j)=>({value,at:line.time+j*.26}));
- const rows=compose(vocal,w<h);
- const style=light?(sig.bass>.62?'scarlet':'paper'):sig.energy>.78?'rose':p.theme==='surf'?'blue':p.theme==='roots'?'islandText':'red';
- const card=cover&&line.time+(p.offset||0)<4.25;
+ const cap=current(p,frame);
  const wide=w>h*1.24;
- const panel=card&&wide;
- const layer={rows,style,text:line.text,custom:true,side:sig.bass>.52?1:-1,phase:i,rest:Math.max(0,t-end)};
+ const card=cover&&line.time+(p.offset||0)<4.25;
  if(card){
  sleeve(c,p,w,h,clock,cover,beat,true);
- c.save();
- if(panel)c.translate(w*.025,h*.21);else c.translate(w*.05,h*.605);
- layer.style='paper';layer.clear=true;
- poster(c,layer,t,panel?w*.445:w*.90,panel?h*.66:h*.34,beat);
- c.restore()
+ if(wide)drawCaption(c,p,cap,w*.249,h*.54,w*.424,h*.65,true);
+ else drawCaption(c,p,cap,w*.5,h*.77,w*.87,h*.32,true)
  }else{
- poster(c,layer,t,w,h,beat)
+ const paper=Math.floor(i/3)%2===0;
+ c.fillStyle=paper?'#f4efe6':'#101014';c.fillRect(0,0,w,h);
+ drawCaption(c,p,cap,w*.5,h*.5,w*.836,h*.735,paper)
  }
 
  }

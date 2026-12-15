@@ -1,3 +1,4 @@
+import {current,drawCaption} from './caption.js';
 import {kinetic} from './kinetic.js';
 import {paint as vinyl} from './vinyl.js';
 import {signals,parseCaptions} from './model.js';
@@ -45,7 +46,7 @@ export function paint(c,p,frame,cover){
  const sig=signals(p.analysis,p.start+t),beat=p.intensity*sig.beat;
  const [a,b]=({roots:['#8bffae','#fc629e'],surf:['#64f5ff','#437afa'],dub:['#c59aff','#f546c6']})[p.theme];
  const bg=photos[shot.photo]||photos.find(Boolean)||cover,img=cover||bg,W=c.canvas.width,H=c.canvas.height,wide=W>H,S=Math.min(W,H),cx=W/2,cy=H/2;
- const captions=p.lines?.length?p.lines:parseCaptions(p.captionText),line=captions.findLast(v=>v.time<=t&&t<(v.end??v.time+4));
+ const line=current(p,frame);
  const words=(line?.text||p.title||'RAI MOTION').trim().split(/\s+/);
  c.save();c.fillStyle='#09090e';c.fillRect(0,0,W,H);
  if(!bg){c.fillStyle='white';c.font='38px Arial';c.fillText(p.loaded?'Importe uma capa para continuar':'Carregando fotos…',60,100);c.restore();return}
@@ -54,29 +55,8 @@ export function paint(c,p,frame,cover){
  drift(c,bg,W,H,u,shot,beat);c.globalAlpha=1;
  const shade=c.createLinearGradient(0,0,0,H);shade.addColorStop(0,'#070a1026');shade.addColorStop(.45,'#090a1108');shade.addColorStop(1,'#050812cd');box(c,0,0,W,H,0,shade);
  if(line){
- const big=idx===5||shot.drive>.61;
- const active=line.words?.findLastIndex(w=>w.at<=t)??Math.floor((t-line.time)*3.2);
- const n=Math.min(words.length,Math.max(1,active+1));
- const hot=line.words?.[n-1],phase=clamp((t-(hot?.at??line.time))/.18);
- const size=Math.min(W*(big?.115:.079),H*(big?.145:.082));
- const color=shot.photo===5?'#ffdf9c':a;
- c.save();c.shadowColor='#050508bb';c.shadowBlur=16;
- if(big){
- box(c,0,0,W,H,0,'#05061050');
- const start=Math.floor((n-1)/3)*3;
- const anchor=shot.pan<0?W*.92:W*.08;
- c.textAlign=shot.pan<0?'right':'left';
- words.slice(start,n).forEach((w,j)=>{
- const emphasis=j===n-start-1;
- const y=H*.38+j*size*1.06+(emphasis?size*.12*(1-ease(phase)):0);
- txt(c,emphasis?w:w.toUpperCase(),anchor,y,size*(emphasis?1.05:1),W*.84,emphasis?color:'#fffdf6',emphasis?'italic 700':'900',emphasis?'Georgia':'Arial')
- });
- }else{
- c.textAlign='center';
- const phrase=words.slice(0,n).join(' ');
- txt(c,phrase,cx,H*.79+8*(1-ease(phase)),size,W*.86,'#fffaf0','italic 700','Georgia');
- }
- c.restore()
+ box(c,0,0,W,H,0,'#08081265');
+ drawCaption(c,p,line,cx,H*.61,W*.81,H*.44)
  }else if(idx===0||idx===7||idx===5){
  c.save();c.shadowColor='#0008';c.shadowBlur=18;
  const baseline=H*.82+(1-enter)*24;
@@ -94,7 +74,7 @@ export function paint(c,p,frame,cover){
  if(compact||full||solo){
  g.save();g.beginPath();g.roundRect(compact?56:0,compact?56:0,compact?290:w,compact?290:full?525:h,compact?46:64);g.clip();crop(g,img,compact?56:0,compact?56:0,compact?290:w,compact?290:full?525:h,full?1+u*.21:1);g.restore();
  if(!solo){
- if(full){const shade=g.createLinearGradient(0,200,0,550);shade.addColorStop(0,'#0000');shade.addColorStop(1,'#11111d');box(g,0,200,w,350,0,shade);box(g,55,515,1090,7,3,'#ffffff55');box(g,55,515,1090*t/p.duration,7,3,'white');box(g,44+1090*t/p.duration,507,23,23,12,'white');txt(g,'0:'+pad(t),55,566,24,100);txt(g,'0:'+pad(p.duration),1075,566,24,100)}
+ if(full){const shade=g.createLinearGradient(0,200,0,550);shade.addColorStop(0,'#0000');shade.addColorStop(1,'#11111d');box(g,0,200,w,350,0,shade);box(g,55,515,1090,7,3,'#ffffff55');box(g,55,515,1090*t/p.duration,7,3,'white');box(g,44+1090*t/p.duration,507,23,23,12,'white');txt(g,Math.floor(t/60)+':'+pad(t%60),55,566,24,100);txt(g,Math.floor(p.duration/60)+':'+pad(p.duration%60),1075,566,24,100)}
  txt(g,p.title,56,compact?455:412,compact?76:61,w-170);txt(g,p.artist,56,compact?524:469,compact?47:35,w-150,'#ede8f1','400');
  const yy=compact?665:618;box(g,w/2-75,yy-75,150,150,75,'white');for(let j of [-1,1]){box(g,w/2+j*19-8,yy-28,16,56,3,'#15131c');for(let k=0;k<2;k++){const x=w/2+j*(160+k*39);g.fillStyle='white';g.beginPath();g.moveTo(x,yy-30);g.lineTo(x+j*39,yy);g.lineTo(x,yy+30);g.fill()}}
  box(g,w-155,56,100,100,50,a);txt(g,'✓',w-129,126,55,62,'#101711')

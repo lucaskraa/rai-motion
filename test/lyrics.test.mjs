@@ -66,3 +66,32 @@ test('Vinil começa escondido, desliza sem ultrapassar a capa e gira',()=>{
  assert.ok(recordPose(.75).slide>0&&recordPose(.75).slide<1);
  assert.equal(recordPose(2).slide,1);assert.ok(recordPose(4).angle>recordPose(2).angle)
 });
+import {highlight,syncShift} from '../src/lyrics.js';
+import {current} from '../src/caption.js';
+test('Destaque de um minuto prefere trecho energético e segue a entrada vocal',()=>{
+ const levels=Array.from({length:1800},(_,i)=>[i>=900&&i<1500?.91:.05,.1,0]);
+ const a={levels,rate:10,beats:[]};
+ const rows=Array.from({length:60},(_,i)=>({time:i*3,text:'verso '+i}));
+ const cut=highlight(a,180,rows);
+ assert.ok(Math.abs(cut.start-90)<1);assert.ok(Math.abs(cut.duration-60)<1);
+ assert.equal(highlight(a,23,rows).duration,23);
+ assert.ok(highlight(a,180,[]).start>=89)
+});
+test('Ajusta apenas ataques consistentes e mantém silêncio neutro',()=>{
+ const rows=Array.from({length:14},(_,i)=>({time:1+2*i}));
+ const levels=Array.from({length:900},()=>Array(27).fill(0));
+ const a={rate:30,levels};assert.equal(syncShift(a,rows),0);
+ for(const r of rows)for(let k=0;k<8;k++)levels[r.time*30-7+k].fill(.5,13,22);
+ assert.ok(syncShift(a,rows)<-.15)
+});
+test('Relógio comum e offset nos quatro modelos',()=>{
+ for(const layout of ['motion','kinetic','record','type']){
+ const p={layout,fps:30,offset:-.2,captionText:'1 | Coração do mar'};
+ assert.equal(current(p,23),null);assert.equal(current(p,24).words[0].value,'Coração');
+ assert.equal(current(p,200),null)
+ }
+});
+test('Mantém entradas de linhas curtas sem juntar frases do catálogo',()=>{
+ const lines=timed(lrc('[00:00.00] Sol\n[00:01.00] Mar'),0,3);
+ assert.deepEqual(lines.map(l=>l.text),['Sol','Mar']);
+});

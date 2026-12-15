@@ -9,3 +9,4 @@ input[hidden]{display:none!important}
 .recognition{padding:7px 0 10px;border-bottom:1px solid #ffffff19;font-size:12px;line-height:1.5}.recognition small,.recognition b{display:block;margin:4px 0;overflow-wrap:anywhere}.recognition summary{cursor:pointer;color:#c7bafc}.recognition button{font-size:12px;padding:6px 9px}
 .recognition .match{width:100%;background:#d1c5ff;color:#1c1630;font-weight:700;margin:7px 0;padding:10px 5px}.recognition .check{margin:6px 0}.recognition [role=status]{color:#cdc4f9}
 .lyricsAction{background:#d1c5ff;color:#221a32;font-weight:700;width:100%;margin-bottom:4px}.lyricsAction+small{display:block;margin-bottom:12px}
+.nudge{display:flex;gap:5px;margin:12px 0 6px}.nudge button{flex:1;font-size:11px;padding:7px 2px}

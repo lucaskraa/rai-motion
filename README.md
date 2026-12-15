@@ -29,3 +29,6 @@ Para arquivos incompletos, a primeira importação pede autorização na aba. A 
 
 ### 1.3
 Ao autorizar a identificação automática, a busca de letra pelo LRCLIB também é habilitada. Para buscar sem ativar o reconhecimento sonoro, use Buscar letra sincronizada. O editor compara o artista principal, o título e a duração, tolerando grafias diferentes dos convidados. O catálogo marca linhas; tempos de palavras são aproximações. O recorte descarta palavras que já terminaram. O vinil sai da capa reta, com rótulo giratório e arte de até 1200 px quando disponível. Em pausas curtas a última frase permanece e recebe um sublinhado animado.
+
+### 1.4
+Seleção de destaque em torno de 30, 60 (padrão) ou 90 segundos, ou faixa inteira dentro do limite de importação de 10 minutos. Exportar a faixa completa pode exceder a memória disponível, especialmente em 60 fps. Com letra sincronizada, compara entradas vocais, repetições e energia. Sem catálogo usa energia e batidas. Os quatro modelos usam o mesmo relógio para as legendas comuns; o mapa de referência especial continua no modelo original. Para o catálogo o ajuste automático estima um deslocamento único pelas subidas consistentes de energia nas bandas médias; não isola a voz. Tempos por palavra são estimados quando só existem linhas. Ajuste manual de 100 ms nos botões ou de 10 ms na barra.
