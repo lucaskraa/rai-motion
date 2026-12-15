@@ -46,12 +46,47 @@ export function wav(samples){
 export async function recognize(samples,key){
  const data=new FormData();
  if(key.trim())data.append('api_token',key.trim());
- data.append('file',wav(samples),'sample.wav');
+ data.append('return','apple_music,spotify,deezer');data.append('file',wav(samples),'sample.wav');
  const r=await fetch('https://api.audd.io/',{method:'POST',body:data,credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(35000)});
  if(r.status===429)throw Error("AudD: limite de consultas. Tente mais tarde.");
  const body=await r.json();
  if(!r.ok||body.status!=='success')throw Error('AudD recusou a consulta. Confira a chave ou a cota. Código: '+(body.error?.error_code||r.status)+'.');
  const hit=body.result;
  if(!hit?.artist||!hit.title)return null;
- return {artist:hit.artist,title:hit.title,year:hit.release_date?.slice(0,4),source:'Identificada pelo som · AudD'}
+ return {images:coverLinks(hit),album:hit.album,artist:hit.artist,title:hit.title,year:hit.release_date?.slice(0,4),source:'Identificada pelo som · AudD'}
+}
+
+export function coverLinks(hit){
+ return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','800').replace('{h}','800'),hit.deezer?.album?.cover_big].filter(Boolean)
+}
+
+export function matchStore(items,info,duration){
+ const name=s=>clean((s||'').replace(/\s*[(\[](?:(?:feat|ft)\.? |(?:\d+ )?remaster).*?[)\]]/ig,''));
+ const artist=name(info.artist),title=name(info.title);
+ const results=items.filter(v=>{
+ const a=name(v.artistName),t=name(v.trackName);
+ if(!a||!t||!v.artworkUrl100)return false;
+ if(artist)return (a===artist&&t===title)||(a===title&&t===artist);
+ return (a+' '+t===title||t+' '+a===title)||(t===title&&Math.abs(v.trackTimeMillis/1000-duration)<3)
+ });
+ if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
+ const best=results.find(v=>clean(info.album)&&clean(v.collectionName)===clean(info.album))||results[0];
+ return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','600x600')]}
+}
+export async function storeMatch(info,duration){
+ const term=[info.artist,info.title].filter(Boolean).join(' ');
+ if(!term||/^([\da-f]{14,}|\d+|audio\s*\d*)$/i.test(term))return null;
+ const params=new URLSearchParams({term,entity:'song',limit:'15'});
+ const r=await fetch('https://itunes.apple.com/search?'+params,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12500)});
+ if(!r.ok)return null;
+ return matchStore((await r.json()).results,info,duration)
+}
+export async function fetchArt(url){
+ const u=new URL(url);
+ if(u.protocol!=='https:'||!/(^|\.)(mzstatic\.com|scdn\.co|dzcdn\.net)$/.test(u.hostname))throw Error('Origem não suportada');
+ const r=await fetch(u,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error('Imagem indisponível');
+ const blob=await r.blob();
+ if(!blob.type.startsWith('image/')||blob.size>12000000)throw Error('Arte inválida');
+ return new File([blob],'capa.jpg',{type:blob.type})
 }

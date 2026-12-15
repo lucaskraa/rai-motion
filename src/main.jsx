@@ -1,4 +1,4 @@
-import {identity,catalog,recognize} from './identify.js';
+import {identity,catalog,recognize,fetchArt,storeMatch} from './identify.js';
 import {Folder} from "./Folder.jsx";
 import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -30,30 +30,56 @@ function App(){
  const [online,setOnline]=useState(false);
  const [autoExport,setAutoExport]=useState(false);
  const [demo,setDemo]=useState(false);
- const [soundID,setSoundID]=useState(false),[token,setToken]=useState(''),[credit,setCredit]=useState('');
- async function identify(base,duration,start,bySound){
+ const [soundID,setSoundID]=useState(null),[token,setToken]=useState(''),[credit,setCredit]=useState('');
+ const [artNote,note]=useState('');
+ async function findArt(info,duration,keep){
+ if(keep)return info;
+ setBusy('art');note('Buscando arte do álbum…');
+ async function apply(images){
+ if(!images?.length)return false;
+ try{
+ const file=await Promise.any(images.map(fetchArt));
+ const img=await upload('cover',file);
+ setP(x=>({...x,coverUrl:img.url,coverId:img.id}));setCover('Capa do álbum');note('Capa encontrada');return true
+ }catch{return false}
+ }
+ if(await apply(info.images))return info;
+ const item=await storeMatch(info,duration).catch(()=>null);
+ if(!await apply(item?.images))note('Capa não encontrada. Confira artista e faixa ou importe uma imagem.');
+ return item&&(!info.artist||info.source==='Nome do arquivo · confira')?item:info
+ }
+ async function identify(base,duration,start,bySound,keep){
  let info=base;
  if(bySound){
- setBusy('identifying');
- try{
  const length=Math.min(12,duration);
  const at=Math.min(duration-length,Math.max(0,start));
- const hit=await recognize(await vocalSamples(at,length),token);
- if(hit)return hit;
- info={...base,source:'Sem resultado em '+Math.floor(at)+' s. Avance até o refrão e tente de novo.'};
+ const alt=Math.min(duration-length,duration*(at<duration*.45?.63:.22));
+ const offsets=Math.abs(alt-at)>=length?[at,alt]:[at];
+ try{
+ for(const [index,offset] of offsets.entries()){
+ setBusy(index?'retrying':'identifying');
+ const hit=await recognize(await vocalSamples(offset,length),token);
+ if(hit){setCredit(hit.source);return await findArt(hit,duration,keep)}
+ }
+ info={...base,source:'Sem correspondência pelo som. '+base.source};
  }catch(e){info={...base,source:(e.message.startsWith('AudD')?e.message:e.name==='TimeoutError'?'O serviço demorou. Tente de novo.':'Falha de conexão com o AudD.')+' '+base.source}}
  }
- if(online&&base.source!=='Metadados da faixa'){
+ if((online||bySound)&&base.source!=='Metadados da faixa'){
  setBusy('catalog');
- try{return (await catalog(base,duration))||info}catch{}
+ try{info=(await catalog(base,duration))||info}catch{}
  }
- return info
+ setCredit(info.source);
+ return bySound?findArt(info,duration,keep):info
+ }
+ async function artOnly(){
+ if(!audio||busy)return;
+ try{await findArt(settings,audio.duration,false)}finally{setBusy('')}
  }
  async function again(){
  if(!audio||busy)return;
  setError('');
  try{
- const id=await identify({title:settings.title,artist:settings.artist,source:'Confira o título e o artista.'},audio.duration,settings.start+(player.current?.getCurrentFrame()||0)/settings.fps,true);
+ const id=await identify({title:settings.title,artist:settings.artist,source:'Confira o título e o artista.'},audio.duration,settings.start+(player.current?.getCurrentFrame()||0)/settings.fps,true,!!settings.coverUrl);
  setCredit(id.source);
  if(id.artist!==settings.artist||id.title!==settings.title){
  setP(x=>({...x,artist:id.artist,title:id.title,year:id.year||x.year}));
@@ -122,18 +148,24 @@ function App(){
  const load=async(type,file)=>{if(!file)return;setBusy(type);setError('');setJob(null);try{
  const result=await upload(type,file);player.current?.pause();player.current?.seekTo(0);
  if(type==='audio'){
+ note('');
  const reference=await matches(file);result.reference=reference;
  const duration=reference||result.duration<=60?result.duration:24,start=reference||result.duration<=60?0:excerpt(result.analysis,result.duration,duration);
  const meta=await tags(file);result.meta=meta;
  if(reference){meta.title='Bam Bam';meta.artist='Sister Nancy';meta.year=1982;meta.image=await jacket(result.url).catch(()=>null)}
- const base=identity(result.name,meta);
+ const base={...identity(result.name,meta),album:meta.album};
+ let allow=soundID;
+ if(!reference&&allow===null&&(!meta.artist||!meta.title||!meta.image)){
+ allow=window.confirm('Identificar música e buscar capa automaticamente nesta aba?\n\nO AudD receberá até dois trechos de 12 segundos por música. Para completar dados ausentes, o app pode consultar Apple e LRCLIB com título, artista ou nome do arquivo. Cancelar mantém a importação local.');
+ setSoundID(allow)
+ }
  const id=reference?{...base,source:'Edição de referência'}:base;
  const {artist}=id;setCredit(id.source);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
  setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,layout:'kinetic',year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,title:id.title.slice(0,90),captionText:'',lines:[],theme:reference?'roots':result.analysis.bpm>120?'dub':result.analysis.bpm>85?'surf':'roots'}))
- if(!reference&&(soundID||online)){
- const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),soundID);
+ if(!reference&&(allow||online)){
+ const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),allow,!!artFile);
  setCredit(detected.source);
  if(detected.artist!==artist||detected.title!==id.title){
  setP(x=>x.artist===artist&&x.title===id.title.slice(0,90)?{...x,title:detected.title,artist:detected.artist,year:detected.year||x.year}:x);
@@ -141,7 +173,7 @@ function App(){
  }
  }
  }
- else{setCover(file.name);setP(x=>({...x,coverId:result.id,coverUrl:result.url}))}
+ else{note('Capa manual');setCover(file.name);setP(x=>({...x,coverId:result.id,coverUrl:result.url}))}
  }catch(e){setError(e.message)}finally{setBusy('')}};
  const importSubs=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file||!audio)return;
@@ -170,7 +202,7 @@ function App(){
  return <div className="studio">
  <header><div className="brand"><span className="brandmark"><i/><i/><i/></span><div>RAI<span> MOTION</span><small>STUDIO</small></div></div><span className="workspace-name">{p.title} <span className="live-dot"/> Local</span><button className="primary" disabled={blocked||!loaded} onClick={render}>{job?.status==='rendering'?Math.floor(job.progress*100)+'%':job?.url?'Gerar de novo':'Exportar MP4 ↗'}</button></header>
  <div className="delivery" role="status" aria-live="polite">
- <div>{rendering?<>Gerando MP4 · {Math.floor(job.progress*100)}% <progress max={1} value={job.progress}/></>:busy==='identifying'?'Identificando pelo som…':busy==='catalog'?'Consultando catálogo…':busy?'Importando arquivo…':listening?voice:job?.url?(sent?'Download solicitado · confira Ctrl + J ou a pasta Downloads':'MP4 pronto · clique para salvar no computador'):audio?voice:demo?'Teste visual sem áudio · importe sua música para editar':'Importe uma música ou teste as animações'}</div>
+ <div>{rendering?<>Gerando MP4 · {Math.floor(job.progress*100)}% <progress max={1} value={job.progress}/></>:busy==='art'?'Buscando a capa…':busy==='retrying'?'Testando outro trecho…':busy==='identifying'?'Identificando pelo som…':busy==='catalog'?'Consultando catálogo…':busy?'Importando arquivo…':listening?voice:job?.url?(sent?'Download solicitado · confira Ctrl + J ou a pasta Downloads':'MP4 pronto · clique para salvar no computador'):audio?voice:demo?'Teste visual sem áudio · importe sua música para editar':'Importe uma música ou teste as animações'}</div>
  {last&&<a className="primary" title={last.name} href={last.url} download={last.name} onClick={()=>setSent(true)}>{job?.url?(sent?'Baixar novamente':'Baixar MP4 ↓'):'Baixar versão anterior ↓'}</a>}
  </div>
  <main inert={rendering?"":undefined}>
@@ -179,16 +211,17 @@ function App(){
  <button disabled={blocked} className="media" onClick={()=>audioInput.current.click()}><span className="media-icon">♫</span><span><b>{busy==='audio'?'Analisando…':audio?audio.name:'Importar música'}</b><small>{audio?formatTime(audio.duration)+' · '+(audio.analysis.bpm?audio.analysis.bpm+' BPM estimado':'Ritmo analisado'):'MP3, WAV, M4A ou MP4'}</small></span><em>+</em></button>
  <div className="recognition">
  {audio?<><b>{p.artist||'Artista não identificado'} · {p.title}</b>
- <small role="status">{busy==='identifying'?'Consultando o AudD…':credit}</small>
- <button className="match" disabled={blocked} onClick={again}>{busy==='identifying'?'Identificando…':'Identificar pelo som · '+formatTime(p.start+frame/p.fps)}</button>
+ <small role="status">{busy==='retrying'?'Tentando outro trecho…':busy==='identifying'?'Consultando o AudD…':credit}</small>
+ <button className="match" disabled={blocked} onClick={again}>{busy==='identifying'?'Identificando…':'Identificar e buscar capa · '+formatTime(p.start+frame/p.fps)}</button>
  </>:<button className="match" disabled={blocked||!loaded} onClick={()=>{
  setDemo(true);setP(x=>({...x,layout:'kinetic',duration:12,captionText:'2.4 | O sol atravessa a janela\n5 | O grave chega devagar\n8 | E o dia muda de cor',lines:[]}));
  player.current?.seekTo(0);player.current?.play()
  }}>▶ Testar animações sem áudio</button>}
- <label className="check"><input type="checkbox" disabled={blocked} checked={soundID} onChange={e=>setSoundID(e.target.checked)}/> Identificar ao importar</label>
- <small>Ao identificar, até 12 s de áudio são enviados ao AudD. A prévia funciona sem isso.</small>
+ <label className="check"><input type="checkbox" disabled={blocked} checked={!!soundID} onChange={e=>setSoundID(e.target.checked)}/> Identificar e buscar capa ao importar</label>
+ <small>AudD: até 2 trechos de 12 s por faixa. Apple e LRCLIB: artista e título ou nome do arquivo.</small>
  <details><summary>Chave AudD (opcional)</summary><input type="password" autoComplete="off" placeholder="Só nesta aba" value={token} onChange={e=>setToken(e.target.value)}/></details>
  </div><Folder load={load} blocked={blocked} /><label className="check"><input type="checkbox" checked={online} disabled={blocked} onChange={e=>setOnline(e.target.checked)}/> Buscar faixa e letra no LRCLIB (envia título e artista)</label><label>Idioma da voz<select disabled={blocked} value={language} onChange={e=>setLanguage(e.target.value)}><option value="auto">Automático</option><option value="portuguese">Português</option><option value="english">English</option><option value="spanish">Español</option><option value="french">Français</option><option value="italian">Italiano</option><option value="german">Deutsch</option><option value="japanese">日本語</option><option value="korean">한국어</option></select></label><div className="ai" role="status">{audio?voice:'Na primeira transcrição, a IA baixa cerca de 65 MB.'}{audio&&voice&&!listening&&<button disabled={blocked} onClick={()=>retry(n=>n+1)}>{online?'Buscar de novo':'Refazer letra'}</button>}</div>
+ {audio&&<div className="recognition"><small role="status">{artNote}</small><button disabled={blocked||!p.title} onClick={artOnly}>Buscar capa por título e artista</button></div>}
  <input ref={coverInput} type="file" accept="image/*" hidden onChange={e=>load('cover',e.target.files[0])}/>
  <button disabled={blocked} className="media" onClick={()=>coverInput.current.click()}>{p.coverUrl?<img className="thumb" src={p.coverUrl}/>:<span className="media-icon">▧</span>}<span><b>{busy==='cover'?'Importando…':cover||'Importar capa'}</b><small>JPG, PNG, WEBP</small></span><em>+</em></button>
  </div><div className="section"><h3>IDENTIDADE</h3><label>Faixa<input value={p.title} maxLength={60} onChange={e=>set('title',e.target.value)}/></label><label>Artista<input value={p.artist} maxLength={60} onChange={e=>set('artist',e.target.value)}/></label></div>
@@ -202,7 +235,7 @@ function App(){
  <div className="section"><h3>RECORTE</h3><label>Início (segundos)<input type="number" min="0" max={Math.max(0,(audio?.duration??60)-1)} step=".1" value={p.start} onChange={e=>changeStart(Math.max(0,Math.min(+(e.target.value),Math.max(0,(audio?.duration??60)-1))))}/></label><label>Duração (segundos)<input type="number" min="1" max={Math.min(audio?.reference?63:60,(audio?.duration??60)-p.start)} step=".1" value={p.duration} onChange={e=>set('duration',Math.max(1,Math.min(+e.target.value,audio?.reference?63:60,(audio?.duration??60)-p.start)))}/></label></div>
  <div className="section"><h3>MOVIMENTO</h3><label>Reação à música <span className="number">{Math.round(p.intensity*100)}%</span><input type="range" min="0" max="1.5" step=".05" value={p.intensity} onChange={e=>set('intensity',+e.target.value)}/></label><label className="check"><input type="checkbox" checked={p.grain} onChange={e=>set('grain',e.target.checked)}/> Grão de filme</label></div>
  <div className="section"><h3>LETRA AUTOMÁTICA</h3><input hidden id="subs" type="file" disabled={!audio||blocked} accept=".lrc,.srt" onChange={importSubs}/><button style={{marginBottom:12}} disabled={!audio||blocked} onClick={()=>document.getElementById('subs').click()}>Importar LRC ou SRT</button>{audio?.subtitles&&<button disabled={blocked} onClick={()=>setAudio(x=>({...x,subtitles:null}))}>Usar letra automática</button>}<label>Atraso da letra · {Math.round((p.offset||0)*1000)} ms<input type="range" min="-2" max="2" step="0.01" value={p.offset||0} onChange={e=>set('offset',+e.target.value)}/></label><textarea disabled={listening||blocked} rows={5} placeholder={'0 | Primeira frase\n3.5 | Segunda frase'} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><small>Ajuste frases em segundos. Mudar o recorte ou refazer a letra substitui as edições.</small></div></aside>
- </main><footer><span>RAI MOTION · v1.1</span><span>Processamento no navegador</span></footer>
+ </main><footer><span>RAI MOTION · v1.2</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);

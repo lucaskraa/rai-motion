@@ -40,3 +40,11 @@ test('trecho WAV de doze segundos',async()=>{
  const data=new DataView(await wav(new Float32Array(12*16000)).arrayBuffer());
  assert.equal(data.getUint32(24,true),16000);assert.equal(data.byteLength,384044)
 });
+import {coverLinks,matchStore} from '../src/identify.js';
+test('Capas por identificação e catálogo, sem adivinhar homônimos',()=>{
+ const hit={apple_music:{artwork:{url:'https://is1.mzstatic.com/{w}x{h}bb.jpg'}}};
+ assert.equal(coverLinks(hit)[0],'https://is1.mzstatic.com/800x800bb.jpg');
+ const record={trackName:'Mar',artistName:'João',trackTimeMillis:180000,artworkUrl100:'https://a.mzstatic.com/100x100.jpg'};
+ assert.equal(matchStore([record],{title:'Mar',artist:'Joao'},25).images[0],'https://a.mzstatic.com/600x600.jpg');
+ assert.equal(matchStore([record,{...record,artistName:'Ana'}],{title:'Mar'},180),null)
+})

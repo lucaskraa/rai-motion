@@ -23,3 +23,6 @@ Identidade local por metadados ou nome de arquivo. Identificar pelo som é opcio
 
 ### 1.1
 Prévia independente de identificação e transcrição. Teste sem áudio antes da importação. Identificar pelo som usa a posição atual da faixa (últimos 12 segundos se o cursor estiver perto do fim). Identificação automática na importação e geração automática de MP4 são opcionais e desativadas ao abrir a página. Para exportar depois da revisão clique em Exportar MP4. Se o reconhecimento falhar, tente outro trecho ou preencha a identidade manualmente.
+
+### 1.2
+Para arquivos incompletos, a primeira importação pede autorização na aba. A identificação pode consultar o AudD com até dois trechos distintos de no máximo 12 s e usar o catálogo Apple e LRCLIB com dados de texto. O álbum embutido tem prioridade; sem imagem, o editor tenta a arte retornada pelo serviço e depois o catálogo Apple. O botão de busca por título e artista não envia áudio. A prévia e o MP4 usam a mesma imagem decodificada localmente. Confira a edição do álbum antes de exportar.
