@@ -10,3 +10,14 @@ input[hidden]{display:none!important}
 .recognition .match{width:100%;background:#d1c5ff;color:#1c1630;font-weight:700;margin:7px 0;padding:10px 5px}.recognition .check{margin:6px 0}.recognition [role=status]{color:#cdc4f9}
 .lyricsAction{background:#d1c5ff;color:#221a32;font-weight:700;width:100%;margin-bottom:4px}.lyricsAction+small{display:block;margin-bottom:12px}
 .nudge{display:flex;gap:5px;margin:12px 0 6px}.nudge button{flex:1;font-size:11px;padding:7px 2px}
+
+
+.styleGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:265px;overflow:auto;margin:10px 0 15px;scrollbar-width:thin}
+.styleGrid button{padding:4px 4px 7px;font-size:11px;line-height:1.2;background:#171c1a}
+.styleGrid button[aria-pressed=true]{border-color:#f6c975;color:#ffd77f;background:#312d21}
+.styleGrid canvas{width:100%;display:block;margin-bottom:6px;border-radius:4px}
+.stylePanel select{width:100%}.stylePanel input[type=color]{width:100%;min-height:32px}
+.studio .modes{display:flex;gap:7px;flex-wrap:wrap;padding:8px 14px;background:#101410;border-bottom:1px solid #30372d}
+.modes button{flex:1;min-width:125px}.modes button:first-child{background:#f2c97e;color:#171912}
+.studio main{height:calc(100vh - 151px)}.studio aside{overflow-y:auto}
+@media(max-width:960px){.studio main{height:auto}.studio aside{overflow:visible}.styleGrid{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}
