@@ -112,7 +112,7 @@ export async function lookup(p,duration,signal){
  }
  }
  const match=bestLyrics(list,p,duration);
- if(match)return lrc(match.syncedLyrics)
+ if(match){const rows=lrc(match.syncedLyrics);if(rows.length)return rows}
  }
  return []
 }

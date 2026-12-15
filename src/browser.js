@@ -1,3 +1,4 @@
+import {mediaType,decodeAiff,pcmWave} from './media.js';
 import {analyze} from '../server/analysis.mjs';
 import {dimensions} from './model.js';
 import {paint} from './paint.js';
@@ -11,13 +12,25 @@ export async function upload(type,file){
  }
  const ctx=new AudioContext({sampleRate:48000});
  try{
- const decoded=await ctx.decodeAudioData(await file.arrayBuffer());
- if(decoded.duration<1||decoded.duration>600)throw Error('Use uma faixa de 1 segundo a 10 minutos.');
+ if(!file.size)throw Error('Arquivo vazio. Selecione um áudio ou vídeo com som.');
+ const bytes=await file.arrayBuffer(),mime=mediaType(bytes);
+ let decoded,playback=file;
+ if(mime==='audio/aiff'){
+ try{decoded=decodeAiff(ctx,bytes)}catch{}
+ }
+ if(!decoded){
+ try{decoded=await ctx.decodeAudioData(bytes)}
+ catch{throw Error('Não consegui decodificar o som. Verifique se há uma faixa de áudio e tente WAV PCM ou MP3.')}
+ }
+ if(!decoded.length)throw Error('Nenhum som decodificado.');
+ if(mime==='audio/aiff'||!file.type||!new Audio().canPlayType(file.type)||file.type.startsWith('video/')){
+ playback=pcmWave(decoded)
+ }
  const mono=new OfflineAudioContext(1,Math.ceil(decoded.duration*22050),22050);
  const src=mono.createBufferSource();src.buffer=decoded;src.connect(mono.destination);src.start();
  const samples=(await mono.startRendering()).getChannelData(0);
  const analysis=analyze(samples);audio=decoded;cover?.close();cover=null;
- return {name:file.name,id:file.name,url:URL.createObjectURL(file),duration:decoded.duration,analysis};
+ return {name:file.name,id:file.name,url:URL.createObjectURL(playback),duration:decoded.duration,analysis};
  }finally{await ctx.close()}
 }
 let registered=false;

@@ -11,7 +11,8 @@ export function direct(p){
  const n=rows.length||1;
  return {energy:energy/n,low:low/n,high:high/n,peak,density:beats.filter(b=>b>=t&&b<t+len).length/len}
  };
- const lines=p.lines?.length?p.lines:parseCaptions(p.captionText);
+ const offset=p.offset||0;
+ const lines=(p.lines?.length?p.lines:parseCaptions(p.captionText)).map(l=>({...l,time:l.time+offset,end:l.end==null?undefined:l.end+offset}));
  const plan=[];let t=0;
  while(t<d){
  const f=feature(t,Math.min(2.6,d-t)),i=plan.length;
@@ -41,7 +42,7 @@ export function direct(p){
  if(!vocal&&i&&mode===0)mode=drive>.47?2:7;
  if(i&&photo===plan.at(-1).photo)photo=pool.find(n=>n!==photo);
  const pan=(seed%5-2)/2,zoom=.04+.14*drive+.04*Math.abs(rise);
- plan.push({at:t,end,photo,drive,mode,pan,zoom,rise,name:vocal?'Voz':({0:'Abertura',2:'Player',3:'Zoom',5:'Letra',7:'Foto',8:'Final'})[mode]});
+ plan.push({at:t,end,photo,drive,mode,pan,zoom,rise,name:vocal?'Voz':({0:'Abertura',2:'Grave',3:'Impulso',5:'Letra',7:'Foto',8:'Final'})[mode]});
  t=end;
  }
  return plan

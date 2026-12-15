@@ -7,7 +7,7 @@ export function identity(name,m={}){
  .replace(/[[(](?:[^\])]*(?:official|oficial|lyrics|vídeo|video|áudio|audio|kbps|letra|visualizer|1080p|720p|4k|hd))[^\])]*[\])]/gi,'')
  .replace(/\s*[-|]?\s*(?:official (?:music )?video|clipe oficial|\d{2,3}\s*kbps)$/i,'').trim();
  const parts=raw.split(/\s+[-|]\s+|\s*[–—]\s*|\s* -|- (?=\S)/).filter(Boolean);
- const valid=v=>v&&!/^(unknown( artist)?|artista desconhecido|desconhecido|untitled|track \d+)$/i.test(v.trim())?v.trim():'';
+ const valid=v=>v&&!/^(unknown( artist| title| album)?|artista desconhecido|título desconhecido|desconhecido|untitled|track \d+)$/i.test(v.trim())?v.trim():'';
  let artist=valid(m.artist)||valid(m.albumartist),title=valid(m.title);
  const source=artist&&title?'Metadados da faixa':'Nome do arquivo · confira';
  if(parts.length>1){
@@ -72,7 +72,11 @@ export function matchStore(items,info,duration){
  });
  if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
  const distance=v=>Number.isFinite(v.trackTimeMillis)&&Number.isFinite(duration)?Math.abs(v.trackTimeMillis/1000-duration):Infinity;
- const best=results.find(v=>clean(info.album)&&clean(v.collectionName)===clean(info.album))||[...results].sort((a,b)=>distance(a)-distance(b))[0];
+ const close=results.filter(v=>distance(v)<3);
+ const pool=close.length?close:results;
+ const album=clean(info.album);
+ const same=album?pool.filter(v=>clean(v.collectionName)===album):[];
+ const best=[...(same.length?same:pool)].sort((a,b)=>distance(a)-distance(b))[0];
  return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','1200x1200')]}
 }
 export async function storeMatch(info,duration){
@@ -91,4 +95,21 @@ export async function fetchArt(url){
  const blob=await r.blob();
  if(!blob.type.startsWith('image/')||blob.size>12000000)throw Error('Arte inválida');
  return new File([blob],'capa.jpg',{type:blob.type})
+}
+
+
+// Hash decoded samples, not file names or container tags. Never persist audio.
+export async function audioKey(samples){
+ if(!globalThis.crypto?.subtle||!samples.length)return '';
+ const pcm=new Int16Array(Math.min(samples.length,16000*12));
+ for(let i=0;i<pcm.length;i++)pcm[i]=Math.round(Math.max(-1,Math.min(1,samples[i]))*32767);
+ const digest=await crypto.subtle.digest('SHA-256',pcm);
+ return 'rai:track:'+Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+}
+export function recalled(key){
+ try{
+ const item=key&&JSON.parse(localStorage.getItem(key));
+ if(item?.artist&&item?.title)return {artist:item.artist,title:item.title,source:'Identificação confirmada neste navegador'}
+ }catch{}
+ return null
 }
