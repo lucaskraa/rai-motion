@@ -171,7 +171,7 @@ const shift=syncShift(audio.analysis,rows);
  },500);
  return ()=>{closed=true;controller.abort();clearTimeout(timer);clearTimeout(timeout);worker?.terminate()}
  },[audio,settings.start,settings.duration,attempt,language,online,['audio','retrying','identifying','catalog'].includes(busy)]);
- const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant,settings.lines,settings.captionText]);
+ const plan=React.useMemo(()=>direct(settings),[settings.analysis,settings.start,settings.duration,settings.variant,settings.offset,settings.lines,settings.captionText]);
  const p=React.useMemo(()=>({...settings,plan,loaded,open:opening(settings)}),[settings,plan,loaded]);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
  useEffect(()=>{setJob(j=>j?.status==="rendering"?j:null)},[settings]);
