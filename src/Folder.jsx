@@ -9,7 +9,7 @@ export function Folder({load,blocked}){
  const rows=[];
  for await(const entry of dir.values()){
  if(cancelled)return;
- if(entry.kind==='file'&&/\.(mp3|mp4|wav|m4a|flac|ogg|aac|opus|webm)$/i.test(entry.name)){
+ if(entry.kind==='file'&&/\.(mp3|mp4|wav|m4a|flac|ogg|aac|opus|webm|mov|mkv|aiff?|aifc|m4v|oga|weba|caf|mpga|3gp)$/i.test(entry.name)){
  try{const f=await entry.getFile();if(f.size)rows.push(f)}catch{}
  }
  }
