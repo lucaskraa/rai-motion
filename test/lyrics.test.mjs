@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {phrases,excerpt} from '../src/lyrics.js';
+import {phrases,excerpt,lookup} from '../src/lyrics.js';
 import {direct} from '../src/director.js';
 test('timestamps, pauses and non-vocal labels',()=>{
  const rows=phrases([{text:'[Music]',timestamp:[0,1]},{text:'o',timestamp:[1,1.2]},{text:'mar',timestamp:[1.2,1.65]},{text:'vem aí',timestamp:[3,4]}],5);
@@ -34,6 +34,7 @@ test('identidade e acentos',()=>{
  const item={trackName:'Canção',artistName:'João',duration:159};
  assert.equal(candidate([item],{title:'Cancao'},160).artist,'João');
  assert.equal(candidate([item,{...item,artistName:'Maria'}],{title:'Cancao'},160),null);
+ assert.equal(candidate([{trackName:'Song',artistName:'Natiruts, Amani Kush',duration:180}],{title:'Song',artist:'Natiruts feat. Amani Kush'},180).artist,'Natiruts, Amani Kush');
  assert.equal(candidate([item],{title:'Cancao'},140),null)
 });
 test('trecho WAV de doze segundos',async()=>{
@@ -48,8 +49,25 @@ test('Capas por identificação e catálogo, sem adivinhar homônimos',()=>{
  assert.equal(matchStore([record],{title:'Mar',artist:'Joao'},25).images[0],'https://a.mzstatic.com/1200x1200.jpg');
  assert.equal(matchStore([record,{...record,artistName:'Ana'}],{title:'Mar'},180),null)
 })
+test('Escolhe a edição Apple mais próxima da duração da faixa',()=>{
+ const old={trackName:'Mar',artistName:'Joao',collectionName:'Old album',trackTimeMillis:120000,artworkUrl100:'https://old.mzstatic.com/100x100.jpg'};
+ const current={...old,collectionName:'Current album',trackTimeMillis:240000,artworkUrl100:'https://current.mzstatic.com/100x100.jpg'};
+ assert.equal(matchStore([old,current],{title:'Mar',artist:'Joao'},240).images[0],'https://current.mzstatic.com/1200x1200.jpg')
+});
 import {bestLyrics} from '../src/lyrics.js';
 import {recordPose} from '../src/kinetic.js';
+test('Consulta alternativa de letra após falha de rede no LRCLIB',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async input=>{
+  if(new URL(input).searchParams.has('track_name'))throw new TypeError('network unavailable');
+  return {ok:true,json:async()=>[{trackName:'Test song',artistName:'Natiruts',duration:180,syncedLyrics:'[00:03.00]Line'}]}
+ };
+ try{
+  assert.deepEqual(await lookup({title:'Test song',artist:'Natiruts'},180,new AbortController().signal),[{time:3,text:'Line'}])
+ }finally{
+  globalThis.fetch=originalFetch
+ }
+});
 test('Artistas convidados e versões com a mesma faixa',()=>{
  const p={artist:'Natiruts/Amani Kush',title:'Tudo Vai Dar Certo'};
  const v={artistName:'Natiruts, Amani Kush',trackName:p.title,duration:240,syncedLyrics:'[00:03] teste'};
@@ -112,6 +130,7 @@ test('Nenhum marcador de palavra, mesmo com tempos individuais',()=>{
  assert.deepEqual(seen,['SOL E MAR','SOL E MAR'])
 });
 import {opening} from '../src/opening.js';
+import {outputFrameAtClipTime,projectClock} from '../src/clock.js';
 test('Abertura sempre antecede a voz e não remove áudio',()=>{
  for(const fps of [30,60]){
  const p={start:0,duration:12,fps,lines:[{time:0}],analysis:{beats:[],bpm:90}};
@@ -123,6 +142,20 @@ test('Abertura sempre antecede a voz e não remove áudio',()=>{
  const song=opening({...p,lines:[{time:5}],analysis:{beats:[.1,1.71,2.4]}});
  assert.equal(song.drop,1.71);assert.equal(song.leadFrames,0)
  }
+});
+test('Relógio compartilhado alinha letra, áudio e pré-rolagem do recorte',()=>{
+ const p={start:0,duration:12,fps:30,offset:-.2,lines:[{time:.5}],analysis:{beats:[],bpm:90}};
+ const open=opening(p),frame=open.leadFrames+Math.ceil((p.lines[0].time+p.offset)*p.fps);
+ const clock=projectClock({...p,open},frame);
+ assert.ok(open.silent>0);assert.equal(open.trim,0);
+ assert.equal(outputFrameAtClipTime({...p,open},p.lines[0].time+p.offset),frame);
+ assert.ok(Math.abs(clock.lyricTime-p.lines[0].time)<1e-9);
+ assert.ok(Math.abs(clock.sourceTime-(p.start+p.lines[0].time+p.offset))<=1/p.fps);
+ const cropped={...p,start:20,offset:.25,lines:[{time:5}]},cropOpen=opening(cropped);
+ const cropFrame=cropOpen.leadFrames+Math.ceil((cropped.lines[0].time+cropped.offset)*cropped.fps);
+ const cropClock=projectClock({...cropped,open:cropOpen},cropFrame);
+ assert.equal(outputFrameAtClipTime({...cropped,open:cropOpen},cropped.lines[0].time+cropped.offset),cropFrame);
+ assert.ok(Math.abs(cropClock.sourceTime-(cropped.start+cropped.lines[0].time+cropped.offset))<=1/cropped.fps)
 });
 test('Não solta a última palavra e alterna destaques sem mudar a faixa',()=>{
  const a={rate:1,beats:[],levels:Array.from({length:180},()=>[.5,.3,0])};

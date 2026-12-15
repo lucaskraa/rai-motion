@@ -1,9 +1,10 @@
 import {parseCaptions,signals} from './model.js';
+import {clipClock} from './clock.js';
 const clamp=v=>Math.min(1,Math.max(0,v));
 const smooth=v=>{const k=clamp(v);return k*k*(3-2*k)};
 const normalized=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 export function phraseState(p,frame){
- const t=frame/p.fps-(p.offset||0);
+ const clock=clipClock(p,frame),t=clock.lyricTime;
  const list=p.lines?.length?p.lines:parseCaptions(p.captionText);
  const i=list.findLastIndex(l=>l.time<=t),l=list[i];
  if(!l)return {stage:'intro',t};
@@ -12,7 +13,7 @@ export function phraseState(p,frame){
  const prev=list[i-1];
  const gap=prev?Math.max(0,l.time-(prev.end??prev.time+4)):0;
  const repeat=!!prev&&normalized(l.text)===normalized(prev.text);
- const at=l.time+(p.offset||0)+(p.start||0);
+ const at=clock.cueAudioTime(l.time);
  const a=p.analysis,sig=signals(a,at);
  // Search just before the vocal entrance. The audio decides the motion, not the cue time.
  const attack=(a?.beats||[]).findLast(b=>b<=at+.09&&b>=at-Math.min(.72,.2+gap));
@@ -28,7 +29,7 @@ export function current(p,frame){
 }
 export function atmosphere(c,p,state,w,h,light,opacity=1){
  const {t,i,end,stage}=state;
- const s=signals(p.analysis,p.start+t+(p.offset||0));
+ const s=signals(p.analysis,clipClock(p,(t+(p.offset||0))*p.fps).audioTime);
  const intensity=p.intensity??.8;
  const pause=stage==='break'?smooth((t-end)/.42):0;
  const pulse=s.beat*intensity;
@@ -52,7 +53,7 @@ export function drawCaption(c,p,cap,x,y,w,h,light=false){
  const drive=clamp((.55+sig.energy*.55)*(p.intensity??.8));
  const attack=effect==='impact';
  const enter=1-(1-clamp(age/(attack?.22:.36)))**3;
- const now=signals(p.analysis,p.start+t+(p.offset||0));
+ const now=signals(p.analysis,clipClock(p,(t+(p.offset||0))*p.fps).audioTime);
  const tone=light?['#a43823','#095c65','#863956','#254a80']:['#ffcd80','#9fe9c8','#ff9e99','#91ccff'];
  const accent=tone[(i+Math.round(p.analysis?.bpm||0))%4];
  const ink=cap.repeat||attack||effect==='unfold'?accent:light?'#181819':'#fffaf1';
@@ -99,7 +100,7 @@ export function drawCaption(c,p,cap,x,y,w,h,light=false){
 export function interlude(c,p,state,w,h,light){
  if(state.stage!=='break')return;
  const time=state.t+(p.offset||0),age=state.t-state.end;
- const sig=signals(p.analysis,p.start+time);
+ const sig=signals(p.analysis,clipClock(p,time*p.fps).audioTime);
  const strength=clamp(p.intensity??.8);
  const k=smooth(age/.35)*(1-smooth(1-(state.next-state.t)/.23))*strength;
  if(k<=0)return;

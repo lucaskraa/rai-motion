@@ -1,11 +1,12 @@
 import {opening} from './opening.js';
+import {outputFrameAtClipTime,projectClock} from './clock.js';
 import {identity,catalog,recognize,fetchArt,storeMatch} from './identify.js';
 import {Folder} from "./Folder.jsx";
 import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Player} from '@remotion/player';
 import {Audio,Sequence,useCurrentFrame,useVideoConfig} from 'remotion';
-import {matches,jacket,referenceLines} from './reference.js';
+import {matches,jacket,referenceLines,referenceMetadata} from './reference.js';
 import {tags} from './tags.js';
 import {phrases,highlight,syncShift,timed,suspicious,lookup,subtitleRows} from './lyrics.js';
 import {upload,art,encode,vocalSamples} from './browser.js';
@@ -175,7 +176,7 @@ const shift=syncShift(audio.analysis,rows);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
  useEffect(()=>{setJob(j=>j?.status==="rendering"?j:null)},[settings]);
  const set=(k,v)=>setP(x=>({...x,[k]:v}));
- const [width,height]=dimensions(p.format),frames=p.open.frames,clipTime=frame/p.fps-p.open.lead;
+ const [width,height]=dimensions(p.format),frames=p.open.frames,clipTime=projectClock(p,frame).clipTime;
  useEffect(()=>{const ref=player.current;if(!ref)return;const time=({detail})=>setFrame(detail.frame),play=()=>setPlaying(true),pause=()=>setPlaying(false);ref.addEventListener('frameupdate',time);ref.addEventListener('play',play);ref.addEventListener('pause',pause);return()=>{ref.removeEventListener('frameupdate',time);ref.removeEventListener('play',play);ref.removeEventListener('pause',pause)}},[]);
  const load=async(type,file)=>{if(!file)return;setBusy(type);setError('');setJob(null);try{
  const result=await upload(type,file);player.current?.pause();player.current?.seekTo(0);
@@ -185,7 +186,7 @@ const shift=syncShift(audio.analysis,rows);
  const {start,duration}=highlight(result.analysis,result.duration);
  autoCut.current=!reference;cues.current=[];pastCuts.current=[];choose('60');
  const meta=await tags(file);result.meta=meta;
- if(reference){meta.title='Bam Bam';meta.artist='Sister Nancy';meta.year=1982;meta.image=await jacket(result.url).catch(()=>null)}
+ if(reference){Object.assign(meta,referenceMetadata);meta.image=await jacket(result.url).catch(()=>null)}
  const base={...identity(result.name,meta),album:meta.album};
  let allow=soundID;
  if(!reference&&allow===null){
@@ -223,7 +224,7 @@ const shift=syncShift(audio.analysis,rows);
  setLast({url,name});setSent(false);setJob({status:'done',url});
  }catch(e){setError(e.message);setJob(null)}};
  useEffect(()=>()=>{if(last?.url)URL.revokeObjectURL(last.url)},[last?.url]);
- const waveform=React.useMemo(()=>Array.from({length:120},(_,i)=>{const a=p.analysis;if(!a?.levels?.length)return .12+Math.abs(Math.sin(i*1.9)*Math.cos(i*.13))*.48;const index=Math.min(a.levels.length-1,Math.floor((p.open.rawStart+(frames/p.fps)*i/119)*a.rate));if(index<0)return .01;return Math.max(.035,a.levels[index][0])}),[p,frames]);
+ const waveform=React.useMemo(()=>Array.from({length:120},(_,i)=>{const a=p.analysis;if(!a?.levels?.length)return .12+Math.abs(Math.sin(i*1.9)*Math.cos(i*.13))*.48;const index=Math.min(a.levels.length-1,Math.floor(projectClock(p,frames*i/119).sourceTime*a.rate));if(index<0)return .01;return Math.max(.035,a.levels[index][0])}),[p,frames]);
  const formatTime=s=>Math.floor(s/60)+':'+String(Math.floor(s)%60).padStart(2,'0');
  useEffect(()=>{
  if(!pending.current||!voice||listening||busy||!loaded||job||!audio)return;
@@ -245,7 +246,7 @@ const shift=syncShift(audio.analysis,rows);
  <div className="recognition">
  {audio?<><b>{p.artist||'Artista não identificado'} · {p.title}</b>
  <small role="status">{busy==='retrying'?'Tentando outro trecho…':busy==='identifying'?'Consultando o AudD…':credit}</small>
- <button className="match" disabled={blocked} onClick={again}>{busy==='identifying'?'Identificando…':'Identificar e buscar letra · '+formatTime(Math.max(0,p.start+clipTime))}</button>
+ <button className="match" disabled={blocked} onClick={again}>{busy==='identifying'?'Identificando…':'Identificar e buscar letra · '+formatTime(Math.max(0,projectClock(p,frame).sourceTime))}</button>
  </>:<button className="match" disabled={blocked||!loaded} onClick={()=>{
  setDemo(true);setP(x=>({...x,layout:'kinetic',duration:12,captionText:'2.4 | O sol atravessa a janela\n5 | O grave chega devagar\n8 | E o dia muda de cor',lines:[]}));
  player.current?.seekTo(0);player.current?.play()
@@ -261,7 +262,7 @@ const shift=syncShift(audio.analysis,rows);
  <div className="section"><h3>COR DE DESTAQUE</h3><div className="presets">{Object.entries(palettes).map(([key,c])=><button key={key} className={'preset '+(p.theme===key?'selected':'')} onClick={()=>set('theme',key)}><span style={{background:'linear-gradient(135deg,'+c.bg+','+c.warm+')'}}><i style={{background:c.accent}}/></span>{c.name}</button>)}</div>{p.layout==='motion'&&<button className="secondary auto" onClick={auto} disabled={!audio||blocked}>✦ Variar seleção de fotos</button>}</div></aside>
  <section className="center"><div className="viewport-top"><span>MONITOR</span><span>{width} × {height} <i/> {p.fps} FPS</span></div><div className="stage"><div className="preview" style={{aspectRatio:width+'/'+height,maxWidth:'100%',width:width>height?'100%':width===height?'min(100%, 52vh)':'min(100%, 29.5vh)'}}><Player ref={player} component={Scene} inputProps={{project:p}} durationInFrames={frames} compositionWidth={width} compositionHeight={height} fps={p.fps} style={{width:'100%',height:'100%'}} loop acknowledgeRemotionLicense /></div></div>
  <div className="transport"><span>{formatTime(frame/p.fps)} / {formatTime(frames/p.fps)}</span><div><button aria-label="Início" onClick={()=>player.current?.seekTo(0)}>│◀</button><button aria-label={playing?'Pausar':'Reproduzir'} className="play" onClick={()=>player.current?.toggle()}>{playing?'Ⅱ':'▶'}</button><button aria-label="Fim" onClick={()=>player.current?.seekTo(frames-1)}>▶│</button></div><span>{p.format==='vertical'?'9:16':p.format==='square'?'1:1':'16:9'}</span></div>
- <div className="timeline"><div className="timeline-head"><b>Linha do tempo</b><span>{audio?'ÁUDIO ANALISADO':'SEM ÁUDIO'}</span></div><div className="ticks">{Array.from({length:6},(_,i)=><span key={i}>{formatTime(frames/p.fps*i/5)}</span>)}</div>{p.layout==='motion'&&<div className="clips">{plan.map(({at,end,name,photo},i)=><button key={at} title={name+' · '+names[photo]+' · '+at.toFixed(2)+' s'} style={{flexGrow:end-at,backgroundImage:'linear-gradient(#08080f30,#090a10bb),url('+urls[photo]+')'}} className={clipTime>=at&&clipTime<end?'active':''} onClick={()=>player.current?.seekTo(Math.min(frames-1,p.open.leadFrames+Math.ceil((at+.16)*p.fps)))}>{name}</button>)}</div>}{p.layout!=='motion'&&<div className="clips">{(p.lines||[]).map((l,i)=><button key={i} className={clipTime>=l.time+(p.offset||0)&&clipTime<l.end+(p.offset||0)?'active':''} title={l.text} onClick={()=>player.current?.seekTo(Math.min(frames-1,Math.max(0,p.open.leadFrames+Math.ceil((l.time+(p.offset||0))*p.fps))))}>{l.text}</button>)}</div>}<div className="wave" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();player.current?.seekTo(Math.min(frames-1,Math.round((e.clientX-r.left)/r.width*(frames-1))))}}><div className="bars">{waveform.map((h,i)=><i key={i} style={{height:h*100+'%'}}/>)}</div><div className="playhead" style={{left:100*frame/Math.max(1,frames-1)+'%'}}/></div><input aria-label="Posição da prévia" className="scrub" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/></div>
+ <div className="timeline"><div className="timeline-head"><b>Linha do tempo</b><span>{audio?'ÁUDIO ANALISADO':'SEM ÁUDIO'}</span></div> <div className="ticks">{Array.from({length:6},(_,i)=><span key={i}>{formatTime(frames/p.fps*i/5)}</span>)}</div>{p.layout==='motion'&&<div className="clips">{plan.map(({at,end,name,photo},i)=><button key={at} title={name+' · '+names[photo]+' · '+at.toFixed(2)+' s'} style={{flexGrow:end-at,backgroundImage:'linear-gradient(#08080f30,#090a10bb),url('+urls[photo]+')'}} className={clipTime>=at&&clipTime<end?'active':''} onClick={()=>player.current?.seekTo(Math.min(frames-1,outputFrameAtClipTime(p,at+.16)))}>{name}</button>)}</div>}{p.layout!=='motion'&&<div className="clips">{(p.lines||[]).map((l,i)=><button key={i} className={clipTime>=l.time+(p.offset||0)&&clipTime<l.end+(p.offset||0)?'active':''} title={l.text} onClick={()=>player.current?.seekTo(Math.min(frames-1,Math.max(0,outputFrameAtClipTime(p,l.time+(p.offset||0)))))}>{l.text}</button>)}</div>}<div className="wave" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();player.current?.seekTo(Math.min(frames-1,Math.round((e.clientX-r.left)/r.width*(frames-1))))}}><div className="bars">{waveform.map((h,i)=><i key={i} style={{height:h*100+'%'}}/>)}</div><div className="playhead" style={{left:100*frame/Math.max(1,frames-1)+'%'}}/></div><input aria-label="Posição da prévia" className="scrub" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/></div>
  {error&&<p role="alert" className="error">{error}</p>}
  </section>
  <aside className="right"><h2>Inspetor</h2><div className="section"><h3>COMPOSIÇÃO</h3><label className="check"><input type="checkbox" checked={autoExport} onChange={e=>setAutoExport(e.target.checked)}/> Gerar MP4 após a transcrição</label><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Modelo<select value={p.layout} onChange={e=>set('layout',e.target.value)}><option value="kinetic">Letra em movimento</option><option value="motion">Montagem musical</option><option value="record">Vinil 3D</option><option value="type">Tipografia cinética</option></select></label><label>Quadros por segundo<select value={p.fps} onChange={e=>set('fps',+e.target.value)}><option>30</option><option>60</option></select></label></div>

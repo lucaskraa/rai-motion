@@ -1,9 +1,34 @@
-// Cue sheet transcribed from the supplied edit. Match bytes, not a filename.
+// Match the supplied edit by its encoded media, independent of container tags.
 const digest='425cad5203e8b3bb5c53ac4a3b5a7f309af496569d0839090c1763ef6dae54a2';
+const mediaDigest='7121080104fcc87a72a77dc332a6ab7637ff491bb077df133a2438861f252165';
+export const referenceMetadata=Object.freeze({title:'Bam Bam',artist:'Sister Nancy',album:'One Two',year:1982});
+export async function mediaFingerprint(buffer){
+ if(!globalThis.crypto?.subtle)return null;
+ const view=new DataView(buffer);
+ for(let offset=0;offset+8<=buffer.byteLength;){
+ let size=view.getUint32(offset),header=8;
+ if(size===1){
+ if(offset+16>buffer.byteLength)return null;
+ const extended=view.getBigUint64(offset+8);
+ if(extended>BigInt(Number.MAX_SAFE_INTEGER))return null;
+ size=Number(extended);header=16
+ }else if(!size)size=buffer.byteLength-offset;
+ if(size<header||offset+size>buffer.byteLength)return null;
+ const type=String.fromCharCode(view.getUint8(offset+4),view.getUint8(offset+5),view.getUint8(offset+6),view.getUint8(offset+7));
+ if(type==='mdat'){
+ const hash=await crypto.subtle.digest('SHA-256',buffer.slice(offset+header,offset+size));
+ return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')
+ }
+ offset+=size
+ }
+ return null
+}
 export async function matches(file){
- if(file.size!==4105119||!globalThis.crypto?.subtle)return false;
- const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
- return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')===digest
+ if(file.size<8||file.size>8_000_000||!globalThis.crypto?.subtle)return false;
+ const buffer=await file.arrayBuffer();
+ const hash=await crypto.subtle.digest('SHA-256',buffer);
+ const whole=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+ return whole===digest||await mediaFingerprint(buffer)===mediaDigest
 }
 export async function jacket(url){
  const v=document.createElement('video');v.muted=true;v.playsInline=true;

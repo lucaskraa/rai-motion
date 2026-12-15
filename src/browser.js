@@ -1,6 +1,7 @@
 import {analyze} from '../server/analysis.mjs';
 import {dimensions} from './model.js';
 import {paint} from './paint.js';
+import {projectClock} from './clock.js';
 let audio,cover;
 export function art(){return cover}
 export async function upload(type,file){
@@ -33,7 +34,7 @@ export async function encode(p,progress){
  if(audio&&p.audioUrl){
  if(!registered&&!await canEncodeAudio('aac')){(await import('@mediabunny/aac-encoder')).registerAacEncoder();registered=true}
  sound=new AudioBufferSource({codec:'aac',bitrate:audio.numberOfChannels===1?128000:192000});out.addAudioTrack(sound);
- const rate=audio.sampleRate,offset=Math.round(rate*(p.open?.rawStart??p.start));
+ const rate=audio.sampleRate,offset=Math.round(rate*projectClock(p,0).sourceTime);
  clip=new AudioBuffer({length:Math.round(count*rate/fps),sampleRate:rate,numberOfChannels:Math.min(2,audio.numberOfChannels)});
  for(let i=0;i<clip.numberOfChannels;i++)clip.copyToChannel(audio.getChannelData(i).subarray(Math.max(0,offset),offset+clip.length),i,Math.max(0,-offset));
  }

@@ -1,4 +1,5 @@
 const clean=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const primary=s=>clean(String(s||'').split(/\s*(?:[\/;,•]|\s+&\s+|\bfeat\.?\s+|\bft\.?\s+)/i)[0]);
 export function identity(name,m={}){
  const raw=name.replace(/\.[^.]+$/,'').replace(/_/g,' ')
  .replace(/^(?:y2mate(?:\.com)?|ytmp3|snapinsta|ssyoutube|savefrom)\s*[-–—:]?\s*/i,'')
@@ -20,7 +21,7 @@ export function candidate(list,info,seconds){
  const matches=list.filter(v=>{
  const t=clean(v.trackName),a=clean(v.artistName);
  return t&&a&&Math.abs(v.duration-seconds)<3&&
- (artist?((title===t&&artist===a)||(title===a&&artist===t)):(title===t||title===a+' '+t||title===t+' '+a))
+ (artist?((title===t&&(artist===a||primary(info.artist)===primary(v.artistName)))||(title===a&&artist===t)):(title===t||title===a+' '+t||title===t+' '+a))
  });
  const ids=new Set(matches.map(m=>clean(m.artistName)+'|'+clean(m.trackName)));
  if(ids.size!==1)return null;
@@ -70,7 +71,8 @@ export function matchStore(items,info,duration){
  return (a+' '+t===title||t+' '+a===title)||(t===title&&Math.abs(v.trackTimeMillis/1000-duration)<3)
  });
  if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
- const best=results.find(v=>clean(info.album)&&clean(v.collectionName)===clean(info.album))||results[0];
+ const distance=v=>Number.isFinite(v.trackTimeMillis)&&Number.isFinite(duration)?Math.abs(v.trackTimeMillis/1000-duration):Infinity;
+ const best=results.find(v=>clean(info.album)&&clean(v.collectionName)===clean(info.album))||[...results].sort((a,b)=>distance(a)-distance(b))[0];
  return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','1200x1200')]}
 }
 export async function storeMatch(info,duration){

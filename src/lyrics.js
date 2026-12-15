@@ -99,11 +99,17 @@ export async function lookup(p,duration,signal){
  const params=String(new URLSearchParams(query));
  let list=searches.get(params);
  if(!list){
+ try{
  const r=await fetch('https://lrclib.net/api/search?'+params,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
  if(!r.ok)continue;
  list=await r.json();
+ if(!Array.isArray(list))continue;
  if(searches.size>=12)searches.delete(searches.keys().next().value);
  searches.set(params,list)
+ }catch(error){
+ if(signal?.aborted)throw error;
+ continue
+ }
  }
  const match=bestLyrics(list,p,duration);
  if(match)return lrc(match.syncedLyrics)

@@ -4,6 +4,7 @@ import {paint as vinyl} from './vinyl.js';
 import {signals,parseCaptions} from './model.js';
 import {PerspectiveCamera,Vector3} from 'three';
 import {photos} from './photos.js';
+import {clipClock,projectClock} from './clock.js';
 import {direct} from './director.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>1-(1-clamp(x))**4;
 const pad=n=>String(Math.floor(n)).padStart(2,'0');
@@ -40,20 +41,20 @@ function plane(c,img,x,y,w,angle,tilt){
 }
 export function paint(c,p,frame,cover){
  if(p.open){
- const time=frame/p.fps;
- if(time<p.open.first){
+ const clock=projectClock(p,frame);
+ if(clock.outputTime<p.open.first){
  const w=c.canvas.width,h=c.canvas.height;
  c.save();c.textAlign='center';c.textBaseline='middle';
- sleeve(c,p,w,h,time,p.coverUrl?cover:null);
+ sleeve(c,p,w,h,clock.outputTime,p.coverUrl?cover:null);
  c.restore();return
  }
- frame-=p.open.leadFrames
+ frame=clock.clipFrame
  }
  if(p.layout==="kinetic")return kinetic(c,p,frame,p.coverUrl?cover:null);
  if(p.layout!=="motion")return vinyl(c,p,frame,cover||photos.find(Boolean));
  const t=frame/p.fps,plan=p.plan||direct(p),i=Math.max(0,plan.findLastIndex(v=>v.at<=t)),shot=plan[i],idx=shot.mode;
  const u=clamp((t-shot.at)/(shot.end-shot.at)),enter=ease((t-shot.at)*2.6);
- const sig=signals(p.analysis,p.start+t),beat=p.intensity*sig.beat;
+ const sig=signals(p.analysis,clipClock(p,frame).audioTime),beat=p.intensity*sig.beat;
  const [a,b]=({roots:['#8bffae','#fc629e'],surf:['#64f5ff','#437afa'],dub:['#c59aff','#f546c6']})[p.theme];
  const bg=photos[shot.photo]||photos.find(Boolean)||cover,img=cover||bg,W=c.canvas.width,H=c.canvas.height,wide=W>H,S=Math.min(W,H),cx=W/2,cy=H/2;
  const state=phraseState(p,frame);
