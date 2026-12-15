@@ -58,7 +58,7 @@ export async function recognize(samples,key){
 }
 
 export function coverLinks(hit){
- return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','1200').replace('{h}','1200'),hit.deezer?.album?.cover_big].filter(Boolean)
+ return [hit.spotify?.album?.images?.[0]?.url,hit.apple_music?.artwork?.url?.replace('{w}','1200').replace('{h}','1200'),hit.deezer?.album?.cover_xl,hit.deezer?.album?.cover_big,hit.deezer?.album?.cover_medium].filter(Boolean)
 }
 
 export function matchStore(items,info,duration){
@@ -77,15 +77,14 @@ export function matchStore(items,info,duration){
  const album=clean(info.album);
  const same=album?pool.filter(v=>clean(v.collectionName)===album):[];
  const best=[...(same.length?same:pool)].sort((a,b)=>distance(a)-distance(b))[0];
- return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',images:[best.artworkUrl100.replace('100x100','1200x1200')]}
+ return {artist:best.artistName,title:best.trackName,source:'Catálogo Apple · confira a edição',album:best.collectionName,year:best.releaseDate?.slice(0,4),images:[best.artworkUrl100.replace('100x100','1200x1200'),best.artworkUrl100.replace('100x100','600x600'),best.artworkUrl100]}
 }
 export async function storeMatch(info,duration){
  const term=[info.artist,info.title].filter(Boolean).join(' ');
  if(!term||/^([\da-f]{14,}|\d+|audio\s*\d*)$/i.test(term))return null;
  const params=new URLSearchParams({term,entity:'song',limit:'15'});
- const r=await fetch('https://itunes.apple.com/search?'+params,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12500)});
- if(!r.ok)return null;
- return matchStore((await r.json()).results,info,duration)
+ const lists=await Promise.allSettled(['BR','US'].map(async country=>{const query=new URLSearchParams(params);query.set('country',country);query.set('limit','50');const r=await fetch('https://itunes.apple.com/search?'+query,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});if(!r.ok)return [];return (await r.json()).results||[]}));
+ return matchStore(lists.flatMap(x=>x.status==='fulfilled'?x.value:[]),info,duration)
 }
 export async function fetchArt(url){
  const u=new URL(url);
@@ -112,4 +111,29 @@ export function recalled(key){
  if(item?.artist&&item?.title)return {artist:item.artist,title:item.title,source:'Identificação confirmada neste navegador'}
  }catch{}
  return null
+}
+
+ // Local spectral fingerprint: robust to gain changes; only matches confirmed local recordings.
+export function fingerprint(samples){
+ const bands=[180,280,440,690,1080,1700,2650,4100],rows=[];
+ for(let start=0;start+2048<=samples.length;start+=4096){
+ const powers=bands.map(hz=>{const k=2*Math.cos(2*Math.PI*hz/16000);let a=0,b=0;for(let i=0;i<2048;i++){const n=samples[start+i]*(.5-.5*Math.cos(2*Math.PI*i/2047))+k*a-b;b=a;a=n}return Math.log1p(Math.max(0,a*a+b*b-k*a*b))});
+ rows.push(powers.map((v,i)=>i&&v>powers[i-1]?1:0).slice(1).join(''));
+ }
+ return rows.join('');
+}
+export function fingerprintMatch(a,b){
+ if(!a||!b||a.length<140||Math.abs(a.length-b.length)>14)return 0;
+ let best=0;
+ for(let shift=-7;shift<=7;shift+=7){let same=0,n=0;for(let i=0;i<a.length;i++){const j=i+shift;if(j>=0&&j<b.length){n++;same+=a[i]===b[j]?1:0}}best=Math.max(best,same/n)}
+ return best;
+}
+export function rememberFingerprint(fp,info){
+ if(!fp||!info.artist||!info.title)return;
+ try{const rows=JSON.parse(localStorage.getItem('rai:fingerprints')||'[]');rows.push({fp,artist:info.artist,title:info.title});localStorage.setItem('rai:fingerprints',JSON.stringify(rows.slice(-100)))}catch{}
+}
+export function recallFingerprint(fp){
+ try{const rows=JSON.parse(localStorage.getItem('rai:fingerprints')||'[]').map(r=>({...r,score:fingerprintMatch(fp,r.fp)})).filter(r=>r.score>=.96).sort((a,b)=>b.score-a.score);
+ if(rows.length&& !rows.some(r=>r.artist!==rows[0].artist||r.title!==rows[0].title))return {...rows[0],source:'Impressão acústica local · confira'};
+ }catch{}return null
 }
