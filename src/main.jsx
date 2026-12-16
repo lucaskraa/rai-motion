@@ -19,12 +19,12 @@ import {direct,names} from './director.js';
 import {ready,urls} from './photos.js';
 function Scene({project}){
  const frame=useCurrentFrame(),{width,height}=useVideoConfig(),ref=useRef(null);
- const scale=2/3;
+ const scale=width>height?.5:Math.min(.5,480/width);
  React.useLayoutEffect(()=>paint(ref.current.getContext('2d'),project,frame,art()),[project,frame]);
  return <><canvas ref={ref} width={width*scale} height={height*scale} style={{width:"100%",height:"100%"}}/>{project.audioUrl&&<Sequence from={project.open.silent} layout="none"><Audio src={project.audioUrl} trimBefore={project.open.trim}/></Sequence>}</>
 }
 function App(){
- const [settings,setP]=useState(initial),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
+ const [settings,setP]=useState({...initial,layout:'record',format:'vertical'}),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const pending=useRef(false),autoCut=useRef(false),cues=useRef([]);
  const [choice,choose]=useState('60'),pastCuts=useRef([]);
  function selectCut(mode,another=false){
@@ -142,7 +142,7 @@ function App(){
  if(!full.length&&online&&settings.artist&&settings.title){
  setVoice('Buscando letra sincronizada…');
  const stop=setTimeout(()=>controller.abort(),24000);
- const rows=await lookup(settings,audio.duration,controller.signal).catch(()=>[]);
+ const rows=await lookup(identity(settings.artist+' - '+settings.title,settings),audio.duration,controller.signal).catch(()=>[]);
  clearTimeout(stop);if(closed)return;
 const shift=syncShift(audio.analysis,rows);
  full=rows.map(r=>({...r,time:Math.max(0,r.time+shift)}));
@@ -199,7 +199,7 @@ const shift=syncShift(audio.analysis,rows);
  const sample=await vocalSamples(at,Math.min(result.duration,12)).catch(()=>null);
  result.key=sample?await audioKey(sample).catch(()=>''):'';result.fp=sample?fingerprint(sample):'';
  const saved=!reference&&(recalled(result.key)||recallFingerprint(result.fp));
- const base={...(saved||identity(file.name||result.name,meta)),album:meta.album};
+ const base={...(reference?referenceMetadata:saved||identity(file.name||result.name,meta)),album:reference?referenceMetadata.album:meta.album};
  let allow=soundID;
  if(!reference&&allow===null&&!online){
  allow=window.confirm('Identificar música e buscar capa e letra sincronizada nesta aba?\n\nO AudD receberá até dois trechos de 12 segundos por música. Para completar dados ausentes, o app pode consultar Apple e LRCLIB com título, artista ou nome do arquivo. Cancelar mantém a importação local.');
@@ -210,7 +210,7 @@ const shift=syncShift(audio.analysis,rows);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
  setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,album:base.album||'',title:id.title.slice(0,90),captionText:'',lines:[],layout:'record',theme:x.theme==='surf'?'surf':'roots'}))
- if(!reference&&(allow||online)&&(saved||base.source==='Metadados da faixa')){
+ if((allow||online)&&(reference||saved||base.source==='Metadados da faixa')){
  const resolved=await findArt(base,result.duration,!!artFile);
  setP(x=>({...x,artist:resolved.artist||x.artist,title:resolved.title||x.title,album:resolved.album||base.album||'',year:resolved.year||x.year}));
  }else if(!reference&&(allow||online)){
@@ -265,7 +265,7 @@ const shift=syncShift(audio.analysis,rows);
  {audio&&<><p><b>{p.title}</b><br/>{p.artist}</p><small>{credit}</small><p>{p.coverUrl?<img src={p.coverUrl} alt="Capa do álbum" style={{width:100,borderRadius:5}}/>:'Capa oficial não encontrada'}</p><small>{artNote}</small></>}
  <h2>2. Estilo</h2><div className="styleChoice"><button aria-pressed={p.theme==='roots'} onClick={()=>setP(x=>({...x,theme:'roots',layout:'record',look:0}))}>Roots Edit<br/><small>Reggae</small></button><button aria-pressed={p.theme==='surf'} onClick={()=>setP(x=>({...x,theme:'surf',layout:'record',look:0}))}>Natural Edit<br/><small>Ondas</small></button></div>
  <h2>3. Vídeo</h2><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Duração<select disabled={!audio||blocked} value={choice} onChange={e=>selectCut(e.target.value)}><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="90">1 minuto e 30</option><option value="all">Faixa inteira</option></select></label>
- <details><summary>Corrigir música ou letra</summary><label>Artista<input value={p.artist} onChange={e=>set('artist',e.target.value)}/></label><label>Título<input value={p.title} onChange={e=>set('title',e.target.value)}/></label><button disabled={!audio||blocked} onClick={artOnly}>Buscar capa</button><input ref={coverInput} type="file" hidden accept="image/*" onChange={e=>load('cover',e.target.files[0])}/><button onClick={()=>coverInput.current.click()}>Importar capa</button><button disabled={!audio||blocked||listening} onClick={()=>retry(n=>n+1)}>Buscar letra novamente</button><label>Importar LRC/SRT<input type="file" accept=".lrc,.srt" onChange={importSubs}/></label><textarea rows={5} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><label>Chave AudD (opcional)<input type="password" value={token} onChange={e=>setToken(e.target.value)}/></label><button disabled={!audio||blocked||!token} onClick={()=>{if(confirm('Enviar trecho ao AudD?'))again()}}>Reconhecer pelo áudio</button></details></aside>
+ <details><summary>Corrigir música ou letra</summary><label>Artista<input value={p.artist} onChange={e=>set('artist',e.target.value)}/></label><label>Título<input value={p.title} onChange={e=>set('title',e.target.value)}/></label><button disabled={!audio||blocked} onClick={artOnly}>Buscar capa</button><input ref={coverInput} type="file" hidden accept="image/*" onChange={e=>load('cover',e.target.files[0])}/><button onClick={()=>coverInput.current.click()}>Importar capa</button><button disabled={!audio||blocked||listening} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra novamente</button><label>Importar LRC/SRT<input type="file" accept=".lrc,.srt" onChange={importSubs}/></label><textarea rows={5} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><label>Chave AudD (opcional)<input type="password" value={token} onChange={e=>setToken(e.target.value)}/></label><button disabled={!audio||blocked||!token} onClick={()=>{if(confirm('Enviar trecho ao AudD?'))again()}}>Reconhecer pelo áudio</button></details></aside>
  <section className="center"><div className="stage"><div className="preview" style={{aspectRatio:width+'/'+height,width:width>height?'100%':'min(100%, 48vh)'}}><Player ref={player} component={Scene} inputProps={{project:p}} durationInFrames={frames} compositionWidth={width} compositionHeight={height} fps={p.fps} style={{width:'100%',height:'100%'}} loop acknowledgeRemotionLicense/></div></div><div className="transport"><button onClick={()=>player.current?.toggle()}>{playing?'Pausar':'Reproduzir'}</button><span>{formatTime(frame/p.fps)} / {formatTime(frames/p.fps)}</span></div><input aria-label="Posição" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/>{error&&<p role="alert">{error}</p>}</section>
  </main><footer><span>RAI MOTION · Estúdio 2</span><span>Processamento no navegador</span></footer>
  </div>
