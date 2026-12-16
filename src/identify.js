@@ -157,3 +157,26 @@ export function recallFingerprint(fp){
  if(rows.length&& !rows.some(r=>r.artist!==rows[0].artist||r.title!==rows[0].title))return {...rows[0],source:'Impressão acústica local · confira'};
  }catch{}return null
 }
+
+function jsonp(url){
+ if(typeof document==='undefined')return Promise.resolve(null);
+ return new Promise(resolve=>{
+  const cb='raiArt_'+Math.random().toString(36).slice(2),el=document.createElement('script');
+  const done=v=>{clearTimeout(timer);el.remove();delete window[cb];resolve(v)};
+  const timer=setTimeout(()=>done(null),7000);window[cb]=done;el.onerror=()=>done(null);
+  el.src=url+'&callback='+cb;document.head.appendChild(el);
+ });
+}
+/* Reserva de capas: exige o mesmo artista e título, sem parênteses, remaster ou feat. */
+export async function moreCovers(info){
+ const base=s=>clean(String(s||'').replace(/[([].*?[)\]]|\s-\s.*(remaster|version|edit).*$|\b(feat|ft)\b\.?.*$/gi,''));
+ const artist=primary(info.artist),title=base(info.title);
+ if(!artist||!title)return [];
+ const same=(a,t)=>primary(a)===artist&&base(t)===title;
+ const q=encodeURIComponent(artist+' '+title);
+ const [apple,deezer]=await Promise.all([jsonp('https://itunes.apple.com/search?entity=song&limit=25&term='+q),jsonp('https://api.deezer.com/search?output=jsonp&q='+q)]);
+ return [
+  ...(apple?.results||[]).filter(v=>same(v.artistName,v.trackName)&&v.artworkUrl100).slice(0,2).map(v=>v.artworkUrl100.replace('100x100','1200x1200')),
+  ...(deezer?.data||[]).filter(v=>same(v.artist?.name,v.title)).slice(0,2).map(v=>v.album?.cover_xl).filter(Boolean)
+ ];
+}
