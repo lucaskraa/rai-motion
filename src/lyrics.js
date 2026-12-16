@@ -40,7 +40,7 @@ export function timed(rows,start,duration){
  if(end<=start||l.time>=start+duration)return;
  const text=l.text.replace(/<\d+:\d+(?:\.\d+)?>/g,'').replace(/^[♪♫\s]+|[♪♫\s]+$/g,'').trim();
  if(!text||/^\[.*\]$/.test(text))return;
- const parts=text.split(/\s+/),unit=(end-l.time)/parts.reduce((n,x)=>n+x.length+2,0);
+ const parts=text.split(/\s+/),sung=Math.min(end-l.time,Math.max(3,.45+text.length*.085)),unit=sung/parts.reduce((n,x)=>n+x.length+2,0);
  let cursor=l.time;
  const words=parts.flatMap(value=>{
  const at=cursor;cursor+=unit*(value.length+2);
