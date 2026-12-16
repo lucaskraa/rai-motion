@@ -99,8 +99,8 @@ function rootsEdit(c,p,frame){
  if(natural){for(let j=0;j<4;j++){c.beginPath();c.moveTo(0,H);for(let x=0;x<=W;x+=W/100)c.lineTo(x,H*(.81+j*.045)+Math.sin(x/W*7+t*.65+j*.6)*z*.035);c.lineTo(W,H);c.closePath();c.fillStyle=['#a5b6a7','#829e96','#62857f','#466e6c'][j];c.fill()}}
  if(state.stage==='lyric'){
  const text=state.words.map(x=>x.value).join(' '),words=text.split(' '),rows=[];let line='';for(const word of words){if(line&&line.length+word.length>23){rows.push(line);line=word}else line+=(line?' ':'')+word}if(line)rows.push(line);
- const size=Math.min(z*.115,H*.48/Math.max(1,rows.length));c.font='800 '+size+'px Condensed, sans-serif';c.textAlign='center';c.textBaseline='middle';const age=t-state.start;c.translate(W*.5,H*.47+z*.025*(1-ease(age/.25)));c.scale(1+.025*sig.beat,1+.025*sig.beat);
- rows.forEach((row,i)=>{const colorful=!natural&&(state.i%4===2||state.repeat);if(colorful){const g=c.createLinearGradient(0,-size*.55,0,size*.55);g.addColorStop(0,'#e45543');g.addColorStop(.5,'#eac74b');g.addColorStop(1,'#65b36b');c.fillStyle=g}else c.fillStyle=natural?'#263c35':'#f5eee0';c.fillText(row,(0),(i-(rows.length-1)/2)*size*1.15,W*.84)})
+ const size=Math.min(z*.115,H*.48/Math.max(1,rows.length));c.font='800 '+size+'px Condensed, sans-serif';c.textAlign='center';c.textBaseline='middle';const age=state.t-state.start,entry=1-ease(age/.32),mode=state.i%4;c.translate(W*.5+(mode===1?z*.12*entry:mode===2?-z*.12*entry:0),H*.47+z*.06*entry);c.scale(1+.035*sig.beat+(mode===3?.16*entry:0),1+.035*sig.beat+(mode===3?.16*entry:0));c.globalAlpha=1-entry*.85;
+ rows.forEach((row,i)=>{c.save();const emphasis=rows.length>1&&i===state.i%rows.length;c.font=(emphasis?'900 ':'700 ')+(size*(emphasis?1.13:.92))+'px '+(mode===2?'Sleeve, sans-serif':'Condensed, sans-serif');c.translate(0,(i-(rows.length-1)/2)*size*1.24);const colorful=!natural&&(state.i%4===2||state.repeat);if(colorful){const g=c.createLinearGradient(0,-size*.55,0,size*.55);g.addColorStop(0,'#e45543');g.addColorStop(.5,'#eac74b');g.addColorStop(1,'#65b36b');c.fillStyle=g}else c.fillStyle=natural?'#263c35':'#f5eee0';c.fillText(row,0,0,W*.84);c.restore()})
  }
  c.restore()
 }
