@@ -8,7 +8,9 @@ export function identity(name,m={}){
  .replace(/\s*[-|]?\s*(?:official (?:music )?video|clipe oficial|\d{2,3}\s*kbps)$/i,'').trim();
  const parts=raw.split(/\s*[-–—|]\s*/).filter(Boolean);
  const valid=v=>v&&!/^(unknown( artist| title| album)?|artista desconhecido|título desconhecido|desconhecido|untitled|track \d+)$/i.test(v.trim())?v.trim():'';
- let artist=valid(m.artist)||valid(m.albumartist),title=valid(m.title);
+ const sanitize=v=>String(v||'').replace(/\s*\[[^\]]*(?:ezmp3|\.cc|\.com|\.net)[^\]]*\]/gi,'').replace(/\.(?:mp3|m4a|wav|flac|ogg|mp4)$/gi,'').trim();
+ let artist=valid(sanitize(m.artist))||valid(sanitize(m.albumartist)),title=valid(sanitize(m.title));
+ if(parts.length>1&&title&&clean(title)===clean(raw))title='';
  const source=artist&&title?'Metadados da faixa':'Nome do arquivo · confira';
  if(parts.length>1){
  if(clean(parts[0])===clean(title)||clean(parts.at(-1))===clean(artist)){artist||=parts.pop();title||=parts[0]}
@@ -70,7 +72,8 @@ export function matchStore(items,info,duration){
  if(artist)return ((a===artist||primary(v.artistName)===primary(info.artist)||a.startsWith(artist+' '))&&t===title)||(a===title&&t===artist)||(Math.abs(v.trackTimeMillis/1000-duration)<3&&(combined===a+' '+t||combined===t+' '+a));
  return (a+' '+t===title||t+' '+a===title)||(t===title&&Math.abs(v.trackTimeMillis/1000-duration)<3)
  });
- if(new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
+ if(!results.length)return null;
+ if(!artist&&new Set(results.map(v=>name(v.artistName)+'|'+name(v.trackName))).size!==1)return null;
  const distance=v=>Number.isFinite(v.trackTimeMillis)&&Number.isFinite(duration)?Math.abs(v.trackTimeMillis/1000-duration):Infinity;
  const close=results.filter(v=>distance(v)<3);
  const pool=close.length?close:results;
