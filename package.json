@@ -6,6 +6,8 @@
     "test": "node --test test/*.test.mjs",
     "dev": "concurrently -k \"node server/index.mjs\" \"vite --host 127.0.0.1\"",
     "build": "vite build",
+    "postbuild": "node sync-static.mjs",
+    "build:static": "npm run build && node sync-static.mjs --root",
     "start": "node server/index.mjs",
     "smoke": "node test/smoke.mjs"
   },
