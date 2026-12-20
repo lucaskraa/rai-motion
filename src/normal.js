@@ -1,105 +1,114 @@
 import {signals} from './model.js';
 
 const ease=x=>1-(1-Math.min(1,Math.max(0,x)))**3;
-const backdrops=new WeakMap();
+const join=words=>words.map(w=>w.value).join(' ');
+const connector=/^(a|o|os|as|de|dos?|das?|pra|com|em|no|na|que|e|um|uma|the|a|and|to|of|my|your|in|for)$/i;
 
-// Blur once at low resolution, then move the crop continuously across cues.
-function backdrop(image){
- if(backdrops.has(image))return backdrops.get(image);
- const tile=document.createElement('canvas');
- tile.width=tile.height=384;
- const ctx=tile.getContext('2d'),k=480/Math.min(image.width,image.height);
- ctx.filter='blur(15px) saturate(1.3)';
- ctx.drawImage(image,192-image.width*k/2,192-image.height*k/2,image.width*k,image.height*k);
- backdrops.set(image,tile);
- return tile
+// Keep a short thought together. A new card needs enough time on both sides.
+export function fragment(state){
+ let {words,start,end,t}=state;
+ while(words.length>5||join(words).length>30){
+  let best=Infinity,split=0;
+  for(let j=2;j<=Math.min(5,words.length-2);j++){
+   const at=words[j].at,prev=words[j-1].value;
+   if(!Number.isFinite(at)||at-start<.68||end-at<.68)continue;
+   const cost=Math.abs(j-Math.min(4,words.length/2))+(connector.test(prev)?3:0)-(/[,;.!?]$/.test(prev)?2:0);
+   if(cost<best){best=cost;split=j}
+  }
+  if(!split)break;
+  const at=words[split].at;
+  if(t<at){end=at;words=words.slice(0,split);break}
+  start=at;words=words.slice(split)
+ }
+ return {words,start,end,t}
 }
 
-function background(c,p,t,w,h,image){
- const {beat,bass}=signals(p.analysis,(p.start||0)+t);
- const side=Math.max(w,h),phase=t*.19;
- c.fillStyle='#101525';
- c.fillRect(0,0,w,h);
- if(image){
-  const size=side*(1.16+.04*Math.sin(phase)+.008*beat);
-  c.globalAlpha=.42;
-  c.drawImage(backdrop(image),(w-size)/2+.05*side*Math.sin(phase),(h-size)/2+.05*side*Math.cos(phase),size,size);
-  c.globalAlpha=1
+function scenery(c,p,time,image,photos){
+ const {width:w,height:h}=c.canvas;
+ const surf=p.theme==='surf',roots=p.theme==='roots';
+ const {beat}=signals(p.analysis,(p.start||0)+time);
+ const pool=(surf?[2,6,1,4]:roots?[0,4,1,7]:[5,0]).map(i=>photos[i]).filter(Boolean);
+ const cycle=8*60/(p.analysis?.bpm||84)*2;
+ const phase=Math.max(0,time)/cycle;
+ const still=!surf&&!roots&&image;
+ c.fillStyle='#151522';c.fillRect(0,0,w,h);
+ function shot(img,k,alpha){
+  if(!img)return;
+  const z=Math.max(w/img.width,h/img.height)*(1.13+.07*Math.sin(k*2.4)+beat*.005);
+  c.globalAlpha=alpha;
+  c.drawImage(img,(w-z*img.width)/2+w*.036*Math.sin(k*3),(h-z*img.height)/2+h*.022*Math.cos(k*2),z*img.width,z*img.height)
  }
- for(const [x,y,color] of [[.18,.12,'#739dff'],[.84,.88,'#ffad87']]){
-  const glow=c.createRadialGradient(w*(x+.16*Math.sin(phase+y*4)),h*(y+.13*Math.cos(phase)),0,w*x,h*y,side*.62);
-  glow.addColorStop(0,color);
-  glow.addColorStop(1,color+'00');
-  c.globalAlpha=(image?.12:.31)+.055*bass+.025*beat;
-  c.fillStyle=glow;
-  c.fillRect(0,0,w,h)
+ if(still)shot(image,phase,1);
+ else if(pool.length){
+  const i=Math.floor(phase),u=phase-i;
+  shot(pool[i%pool.length],u,1);
+  if(u>.92)shot(pool[(i+1)%pool.length],u-1,ease((u-.92)/.08))
  }
  c.globalAlpha=1;
  const shade=c.createLinearGradient(0,0,0,h);
- shade.addColorStop(0,'#04071326');
- shade.addColorStop(.48,'#0407138c');
- shade.addColorStop(1,'#04071366');
- c.fillStyle=shade;
- c.fillRect(0,0,w,h)
+ shade.addColorStop(0,surf?'#01293130':roots?'#4e190c54':'#0b092281');
+ shade.addColorStop(.47,surf?'#001d2a94':roots?'#1e1009aa':'#080514bd');
+ shade.addColorStop(1,surf?'#001821bb':roots?'#0a1a0ee6':'#060516de');
+ c.fillStyle=shade;c.fillRect(0,0,w,h)
 }
 
-// Balance rows before animating so the words never reflow during playback.
-function layout(c,words,w,h,font){
- c.font='100px '+font;
- const space=c.measureText(' ').width;
- const tokens=words.map(word=>({...word,width:c.measureText(word.value).width}));
- const width=row=>row.reduce((sum,a)=>sum+space+a.width,-space);
- const count=Math.min(tokens.length,4,Math.ceil(width(tokens)/(w>h?1250:770))||1);
- const rows=[];
- for(let left=count;left>0;left--){
-  const ideal=width(tokens)/left;
-  let n=1;
-  while(n<=tokens.length-left&&Math.abs(width(tokens.slice(0,n+1))-ideal)<=Math.abs(width(tokens.slice(0,n))-ideal))n++;
-  rows.push(tokens.splice(0,left===1?tokens.length:n))
+function linesFor(words,mode){
+ if(words.length===1)return [words];
+ if(mode==='soft'&&join(words).length<=20)return [words];
+ if(mode==='flow'&&words.length<=5&&join(words.slice(0,-1)).length<=18){
+  const cut=words.length>2&&connector.test(words.at(-2).value)?-2:-1;
+  return [words.slice(0,cut),words.slice(cut)]
  }
- const size=Math.min(Math.min(w,h)*.116,h*.52/(rows.length*1.24),w*82/Math.max(1,...rows.map(width)));
- return {rows,size,width,space}
-}
-
-export function normal(c,p,state,time,image){
- const {width:w,height:h}=c.canvas;
- c.save();
- background(c,p,time,w,h,image);
- if(state.stage!=='lyric'||!state.words.length){c.restore();return}
- const {words,start,end,t}=state;
- const mode=p.captionEffect||'flow';
- const font=mode==='soft'?'"Display",Georgia,serif':mode==='lift'?'"Condensed",sans-serif':'"Sleeve",sans-serif';
- const {rows,size,width,space}=layout(c,words,w,h,font);
- const enter=ease((t-start)/Math.min(.24,(end-start)*.38));
- const exit=state.next===end?1:Math.min(1,(end-t)/Math.min(.14,(end-start)*.2));
- c.translate(w*.5,h*.48);
- c.font=size+'px '+font;
- c.textBaseline='middle';
- c.shadowColor='#0009';
- c.shadowBlur=size*.1;
- c.shadowOffsetY=size*.035;
- if(mode==='soft'){
-  const scale=.982+.018*enter;
-  c.scale(scale,scale)
- }
- for(const [i,row] of rows.entries()){
-  const y=(i-(rows.length-1)/2)*size*1.24;
-  c.fillStyle='#fffaf2';
-  if(mode==='flow'){
-   let x=-width(row)*size/200;
-   for(const word of row){
-    const rise=ease((t-(word.at??start))/.12);
-    c.globalAlpha=exit*(.52+.48*rise);
-    c.fillText(word.value,x,y+size*.055*(1-rise));
-    x+=(word.width+space)*size/100
-   }
-  }else{
-   c.textAlign='center';
-   const lift=mode==='lift';
-   const progress=lift?ease((t-start-i*Math.min(.035,(end-start)*.04))/Math.min(.21,(end-start)*.32)):enter;
-   c.globalAlpha=exit*(.65+.35*progress);
-   c.fillText(row.map(a=>a.value).join(' '),0,y+(lift?size*.24*(1-progress):0))
+ let lines=[],rest=words;
+ while(join(rest).length>18||(!lines.length&&mode==='lift')){
+  const target=Math.min(17,join(rest).length/2);
+  let best=Infinity,cut=0;
+  for(let i=1;i<rest.length;i++){
+   const cost=Math.abs(join(rest.slice(0,i)).length-target)+(connector.test(rest[i-1].value)?4:0);
+   if(cost<best){best=cost;cut=i}
   }
+  if(!cut)break;
+  lines.push(rest.slice(0,cut));rest=rest.slice(cut)
+ }
+ return [...lines,rest]
+}
+
+export function normal(c,p,state,time,image,photos=[]){
+ const {width:w,height:h}=c.canvas;
+ c.save();scenery(c,p,time,image,photos);
+ if(state.stage!=='lyric'||!state.words.length){c.restore();return}
+ const {words,start,end,t}=fragment(state);
+ const mode=p.captionEffect||'flow',surf=p.theme==='surf',roots=p.theme==='roots';
+ const rows=linesFor(words,mode),unit=Math.min(w,h);
+ const accent=roots?['#ffd45b','#a2e6a0','#ff9974'][state.i%3]:surf?'#bfefff':'#ffe3bf';
+ const specs=rows.map((row,i)=>{
+  const last=i===rows.length-1,hero=last&&mode==='flow';
+  const italic=(hero&&!roots)||(mode==='soft'&&surf);
+  const font=italic?'italic "Display",Georgia,serif':mode==='soft'?'bold Arial,sans-serif':'"Condensed",sans-serif';
+  const text=mode==='soft'?join(row):italic?join(row).toLowerCase():join(row).toUpperCase();
+  const face=size=>font.replace(/^(italic |bold )?/,(_,style)=>(style||'')+size+'px ');
+  c.font=face(100);
+  const cap=hero?.168:mode==='soft'?.059:mode==='lift'?.116:.076;
+  const size=Math.min(unit*cap,w*78/Math.max(1,c.measureText(text).width));
+  return {text,size,face,last,hero,at:row[0].at??start}
+ });
+ const height=specs.reduce((n,s)=>n+s.size*1.15,0),scale=Math.min(1,h*.48/height);
+ c.translate(w*.48,h*(mode==='soft'?.57:.465));c.scale(scale,scale);
+ c.textAlign='center';c.textBaseline='middle';c.shadowColor='#000b';
+ const tail=end===state.end&&state.next-end>.12?Math.min(1,(end-t)/Math.min(.12,(end-start)/4)):1;
+ let y=-height/2;
+ for(const s of specs){
+  const progress=ease((t-start)/Math.min(.18,(end-start)*.24));
+  const hit=ease((t-s.at)/.095);
+  const delayed=mode!=='soft'&&s.last&&s.at>start&&s.at<end-.25;
+  const lit=delayed?hit:1;
+  c.globalAlpha=tail*(.78+.22*progress)*(.64+.36*lit);
+  c.font=s.face(s.size);
+  c.fillStyle=s.hero||(mode==='lift'&&s.last)?accent:'#fffaf1';
+  c.shadowBlur=s.size*.09;c.shadowOffsetY=s.size*.038;
+  const dy=(1-progress)*(mode==='lift'?.16:.045)+(1-lit)*.04;
+  c.fillText(s.text,0,y+s.size*(.575+dy));
+  y+=s.size*1.15
  }
  c.restore()
 }

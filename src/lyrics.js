@@ -21,17 +21,32 @@ export function phrases(chunks,duration){
  }
  return rows.map((row,i)=>({...row,end:Math.min(duration,rows[i+1]?.time??duration,row.end+.4)}))
 }
-// Pick a strong phrase-sized excerpt instead of always starting at the intro.
+// Compare the first two seconds with the whole cut. Mid-band activity is
+// a useful cue for melodic passages, but is not a vocal detector.
+function musicScore(data,rate){
+ if(!data.length)return 0;
+ let energy=0,opening=0,change=0,beats=0,mid=0,quiet=0;
+ const head=Math.min(data.length,Math.ceil(2*rate));
+ for(let i=0;i<data.length;i++){
+  const v=data[i];
+  energy+=v[0];beats+=v[2]||0;
+  change+=Math.abs(v[0]-(data[i-1]?.[0]??v[0]));
+  if(i<head)opening+=v[0];
+  if(v[0]<.045)quiet++;
+  for(let band=13;band<22;band++)mid+=(v[band]||0)/9
+ }
+ return (.68*energy+1.4*change+.45*mid-.8*quiet)/data.length+
+  .32*opening/head+.18*Math.min(1,beats*rate/data.length/2)
+}
+const penalty=(avoid,start,d)=>avoid.reduce((n,x)=>n+4*Math.max(0,1-Math.abs(x-start)/(d*.85)),0);
 export function excerpt(a,total,d,avoid=[]){
  let best=-Infinity,start=0;
- for(let sec=0;sec<=total-d;sec+=1){
- const rows=a.levels.slice(Math.floor(sec*a.rate),Math.ceil((sec+d)*a.rate));
- let energy=0,diff=0,density=0;
- rows.forEach((r,i)=>{energy+=r[0];diff+=Math.abs(r[0]-(rows[i-1]?.[0]??r[0]));density+=r[2]});
- const score=(energy+diff*.65)/rows.length+.12*Math.min(2,density/d)-avoid.reduce((n,x)=>n+2*Math.max(0,1-Math.abs(x-sec)/(d*.63)),0);
- if(score>best){best=score;start=sec}
+ for(let sec=0;sec<=total-d;sec++){
+  const rows=a.levels.slice(Math.floor(sec*a.rate),Math.ceil((sec+d)*a.rate));
+  const score=musicScore(rows,a.rate)-penalty(avoid,sec,d);
+  if(score>best){best=score;start=sec}
  }
- return a.beats.find(t=>t>=start&&t<=start+.65&&t+d<=total)??start
+ return a.beats?.find(t=>t>=start&&t<=start+.55&&t+d<=total)??start
 }
 export function timed(rows,start,duration){
  const blocks=[];
@@ -157,7 +172,16 @@ export function highlight(a,total,rows=[],target=60,avoid=[]){
  if(total<=target+3)return {start:0,duration:total};
  const cues=rows.filter(r=>r.time>=0&&r.time<total&&r.text?.trim());
  if(cues.length<2)return {start:excerpt(a,total,d,avoid),duration:d};
- const counts=new Map(),key=r=>norm(r.text);
+ const counts=new Map(),key=r=>norm(r.text.replace(/<\d+:\d+(?:\.\d+)?>/g,''));
+ // A repeated pair in separate sections is stronger evidence than a repeated word.
+ const pairs=new Map(),refrain=new Set();
+ for(let i=0;i+1<cues.length;i++){
+  const first=key(cues[i]),second=key(cues[i+1]);
+  if(!first||!second||first===second||cues[i+1].time-cues[i].time>7)continue;
+  const pair=first+'|'+second,prev=pairs.get(pair);
+  if(prev==null)pairs.set(pair,i);
+  else if(cues[i].time-cues[prev].time>=12){refrain.add(prev);refrain.add(i)}
+ }
  for(const r of cues)counts.set(key(r),1+(counts.get(key(r))||0));
  let best=-Infinity,winner;
  for(let i=0;i<cues.length;i++){
@@ -177,17 +201,18 @@ export function highlight(a,total,rows=[],target=60,avoid=[]){
  const span=cues.slice(i).filter(r=>r.time<end);
  const hooks=span.filter(r=>counts.get(key(r))>1).length;
  const data=a.levels.slice(Math.floor(start*a.rate),Math.ceil(end*a.rate));
- let energy=0,change=0,beats=0;
- data.forEach((v,j)=>{energy+=v[0];change+=Math.abs(v[0]-(data[j-1]?.[0]||0));beats+=v[2]});
- const previousPenalty=avoid.reduce((n,x)=>n+3*Math.max(0,1-Math.abs(x-start)/(d*.63)),0);
+ const previousPenalty=penalty(avoid,start,d);
+ const chorus=refrain.has(i)&&!refrain.has(i-1);
+ const hookScore=chorus?.88:refrain.has(i)?.35:0;
+ const coverage=span.reduce((sum,r,k)=>sum+Math.max(0,Math.min(span[k+1]?.time??end,r.end??r.time+3.8)-r.time),0)/duration;
  const hookStart=hook(i)&&(i===0||!hook(i-1)||beginsSection(i));
  const complete=beginsSection(i)&&!/^([,;]|e |mas |que |and |but |cause |or |porque )/i.test(cues[i].text);
  const score=(complete?.24:0)+(hookStart?.28:0)+(boundary!=null&&beginsSection(boundary)?.12:0)-previousPenalty+
- (energy+change*1.7)/(data.length||1)+.18*Math.min(1,beats/duration)+
+ musicScore(data,a.rate)+hookScore+.4*coverage+
  .4*Math.min(1,span.length*3/duration)+.25*hooks/span.length+
  (counts.get(key(cues[i]))>1?.14:0)+(i===0||cues[i].time-cues[i-1].time>3.4?.09:0)-
  Math.abs(duration-d)/d;
- if(score>best){best=score;winner={start,duration}}
+ if(score>best){best=score;winner={start,duration,reason:chorus?'Provável refrão · sequência repetida':hookStart?'Verso repetido':'Entrada de frase e ritmo'}}
  }
  return winner||{start:excerpt(a,total,d,avoid),duration:d}
 }

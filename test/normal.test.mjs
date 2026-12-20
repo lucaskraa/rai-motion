@@ -39,3 +39,28 @@ test('Os três efeitos já desenham texto na entrada e respeitam a pausa',()=>{
   assert.ok(seen[0][1]>=.5)
  }
 });
+
+import {fragment} from '../src/normal.js';
+import {highlight} from '../src/lyrics.js';
+
+test('Troca de trecho de legenda acontece na palavra e respeita a leitura',()=>{
+ const words='quando a noite cai eu penso em você'.split(' ').map((value,i)=>({value,at:i*.4}));
+ const state={words,start:0,end:3.2};
+ const a=fragment({...state,t:1.59}),b=fragment({...state,t:1.6});
+ assert.equal(a.end,1.6);assert.equal(b.start,1.6);
+ assert.deepEqual([...a.words,...b.words],words);
+ assert.equal(fragment({...state,t:0,end:.9}).words.length,8)
+});
+test('O refrão repetido vence um trecho só mais alto e pode ser trocado',()=>{
+ const levels=Array.from({length:1200},(_,i)=>[i<300?.93:.48,.3,0]);
+ const rows=Array.from({length:40},(_,i)=>({time:i*3,text:'frase '+i}));
+ for(const i of [12,27]){
+  rows[i].text='<00:00.00>Quando a noite cai';
+  rows[i+1].text='Nada fica igual';
+  rows[i+2].text='Até o sol voltar'
+ }
+ const track={rate:10,levels,beats:[]};
+ const one=highlight(track,120,rows,15),two=highlight(track,120,rows,15,[one.start]);
+ assert.deepEqual([one.start,two.start],[36,81]);
+ assert.match(one.reason,/refrão/)
+});
