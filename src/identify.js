@@ -1,7 +1,9 @@
 const clean=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const primary=s=>clean(String(s||'').split(/\s*(?:[\/;,•]|\s+&\s+|\bfeat\.?\s+|\bft\.?\s+)/i)[0]);
 function tidy(s){
- return String(s||'').replace(/\s*\[(?:[A-Za-z0-9_-]{11}|\d{3,4}p)\]\s*$/g,'')
+ return String(s||'').replace(/\s*[(\[]\s*(?:(?:official|oficial)\s+)?(?:lyrics?\s*vide[oó]|vídeo\s*com\s*letra|vídeo\s*oficial|visuali[sz]er)(?:\s*[-|,]?\s*(?:hd|4k|\d+p))?\s*[)\]]/gi,'')
+  .replace(/\s+(?:official\s+)?lyrics?\s+video\s*$/i,'')
+  .replace(/\s*\[(?:[A-Za-z0-9_-]{11}|\d{3,4}p)\]\s*$/g,'')
   .replace(/^(?:y2mate(?:\.com)?|yt1s(?:\.com)?|ytmp3|snapinsta|savefrom)\s*[-–—:]?\s*/i,'')
   .replace(/\s*[-–—|:]?\s*(?:official (?:music )?(?:audio|video)|clipe oficial|video oficial|letra e tradu[cç][aã]o|legendado|lyrics?|visuali[sz]er|\d{2,3}\s*kbps|\d{3,4}p)\s*$/i,'')
   .replace(/\s*\((?:official (?:music )?(?:video|audio)|lyrics?|clipe oficial|\d+\s*kbps)\)/gi,'')
@@ -20,11 +22,18 @@ export function identity(name,m={}){
  const valid=v=>v&&!/^(unknown( artist| title| album)?|artista desconhecido|título desconhecido|desconhecido|untitled|track \d+)$/i.test(v.trim())?v.trim():'';
  const sanitize=v=>String(v||'').replace(/\s*\[[^\]]*(?:ezmp3|\.cc|\.com|\.net)[^\]]*\]/gi,'').replace(/\.(?:mp3|m4a|wav|flac|ogg|mp4)$/gi,'').trim();
  let artist=valid(sanitize(m.artist))||valid(sanitize(m.albumartist)),title=valid(tidy(sanitize(m.title)));
- if(!artist&&title&&separator.test(title)){
+ // A downloaded video may repeat the whole display name in the title tag.
+ if(title&&separator.test(title)){
   const [who,...track]=title.split(separator);
-  if(who&&track.join(' ').trim())return {artist:who.trim(),title:track.join(' – ').trim(),source:'Título combinado do arquivo'}
+  const same=clean(artist)===clean(who)||primary(artist)===primary(who);
+  const channel=/(?:vevo|official|oficial| - topic|youtube)$/i.test(artist);
+  const matchesName=parts.length>1&&clean(parts[0])===clean(who);
+  if(who&&track.join(' ').trim()&&(!artist||same||channel||matchesName)){
+   return {artist:who.trim(),title:tidy(track.join(' – ')),source:'Título combinado do arquivo'}
+  }
  }
  if(parts.length>1&&title&&clean(title)===clean(cleaned))title='';
+ if(parts.length>1&&/(?:vevo|official|oficial| - topic|youtube)$/i.test(artist))artist='';
  const source=artist&&title?'Metadados da faixa':'Nome do arquivo · confira';
  if(parts.length>1){
  if(clean(parts[0])===clean(title)||clean(parts.at(-1))===clean(artist)){artist||=parts.pop();title||=parts[0]}

@@ -36,3 +36,15 @@ test('Duração fixa não escolhe refrão tardio que seria deslocado ao limitar 
  const cut=videoCut(a,120,rows,60);
  assert.equal(cut.start,24);assert.equal(cut.duration,60)
 });
+
+test('Natural Mystic separa o canal, artista e Lyric Video nas tags e no nome',()=>{
+ const artist='Bob Marley & The Wailers',title=artist+' - Natural Mystic (Lyric Video)';
+ for(const channel of ['',artist,'Bob Marley','BobMarleyVEVO','Bob Marley - Topic']){
+  for(const name of [title+'.mp4','download.mp3']){
+   const result=identity(name,{artist:channel,title});
+   assert.equal(result.artist,artist);
+   assert.equal(result.title,'Natural Mystic')
+  }
+ }
+ assert.equal(identity('original.mp4',{artist:'Grupo',title:'Canção (Ao Vivo) [Official Lyric Video]'}).title,'Canção (Ao Vivo)')
+});
