@@ -5,25 +5,11 @@ const accents={red:'#ff1931',green:'#1bea36',lime:'#29f029',gold:'#ffdc10',scarl
 const ramp=x=>Math.min(1,Math.max(0,x));
 const ease=x=>1-(1-ramp(x))**4;
 
-function rip(c,w,h,side,progress){
- c.save();if(side){c.translate(w,h);c.rotate(Math.PI)}
- const d=w*(.022+.95*(1-progress));
- for(const [k,color] of trio.entries()){
-  c.fillStyle=color;c.beginPath();c.moveTo(0,0);
-  for(let j=0;j<=42;j++){
-   const x=d-k*w*.007+w*.006*Math.sin(j*32.1)+w*.005*Math.cos(j*4.7);
-   c.lineTo(x,h*j/42)
-  }
-  c.lineTo(0,h);c.fill()
- }
- c.restore()
-}
-
 export function rootsFrame(c,p,t){
  const {width:w,height:h}=c.canvas;
  const card=p.typeCards.findLast(a=>a.at<=t+1e-7);
  const i=card?.index??0,style=card?.style;
- const lastCard=card===p.typeCards.at(-1);
+
  const pulse=signals(p.analysis,(p.start||0)+t+(p.offset||0)).beat;
  const intro=!card,rest=intro||t>=card.end;
 
@@ -32,25 +18,12 @@ export function rootsFrame(c,p,t){
  const unit=Math.min(w,h),wide=w>h;
  c.save();
  {c.fillStyle=paper?'#fbf8ee':'#070909';c.fillRect(0,0,w,h)}
- if(rest){
-  if(intro||lastCard){
-   c.textAlign='center';c.textBaseline='middle';
-   const size=unit*(.18+.004*pulse);
-   c.fillStyle='#fffbee';c.font=size+'px Anton,sans-serif';
-   c.fillText((intro?p.artist:p.title||'').toUpperCase(),w*.5,h*.47,w*.8);
-   const strip=unit*.082;
-   trio.forEach((color,j)=>{c.fillStyle=color;c.fillRect(w/2+(j-1.5)*strip,h*.61,strip,unit*.013)});
-   if(intro&&p.year){c.font=unit*.058+'px Condensed,sans-serif';c.fillStyle='#ffda38';c.fillText(String(p.year),w/2,h*.72)}
-  }
-  c.restore();return
- }
+ if(rest){c.restore();return}
  const age=t-card.at,span=card.end-card.at;
  const rows=card.rows,single=rows.length===1;
  const pattern=style==='roots'||(!style&&i%4===0);
  const punch=single&&rows[0].text.length<=6;
  const contour=!style&&i%8===2||style==='ink'&&!single&&i%3===1;
- const torn=style==='scarlet'||(!style&&i%4===3)||i===0;
- if(torn)rip(c,w,h,i%2,ease(age/Math.min(.16,span*.3)));
  const align=single||pattern?'center':i%5===3?'right':i%3===1?'center':'left';
  const capH=h*(wide?.80:.62),capW=w*(wide?.84:.85);
  const lineSpecs=rows.map((r,j)=>{
@@ -74,17 +47,17 @@ export function rootsFrame(c,p,t){
  for(const [j,row] of lineSpecs.entries()){
   const top=y;y+=row.height+gap;
   if(t+1e-7<row.at)continue;
-  const enter=ease((t-row.at)/Math.min(.095,span*.27));
+  const enter=ease((t-row.at)/Math.min(.075,span*.25));
   const last=j===rows.length-1;
   const x=align==='left'?-block/2:align==='right'?block/2-row.width:-row.width/2;
   c.save();c.translate(x,top+row.asc);
   c.font=row.size+'px '+row.face;
   if(punch){
-   const zoom=1+(1-enter)*(i%2?.21:-.14);
+   const zoom=1+(1-enter)*(i%2?.09:-.06);
    c.translate(row.width/2,-row.height/2);c.scale(zoom,zoom);c.translate(-row.width/2,row.height/2)
-  }else if(i%3===0)c.translate((1-enter)*unit*-.08,0);
+  }else if(i%3===0)c.translate((1-enter)*unit*-.035,0);
   else c.translate(0,row.size*(1-enter)*.10);
-  c.globalAlpha=.84+.16*enter;
+  c.globalAlpha=.94+.06*enter;
   function word(text,dx,color,hollow=false){
    c.save();
    if(hollow){

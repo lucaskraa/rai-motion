@@ -93,7 +93,7 @@ export function typeFrame(c,p,t){
  c.save();c.fillStyle=paper;c.fillRect(0,0,w,h);
 
  if(!card||t>=card.end){
-  if(p.artist&&(!card||card===cards.at(-1))){
+  if(p.artist&&card&&card===cards.at(-1)){
    const label=(card?p.title:p.artist).toUpperCase();
    c.font=Math.min(w,h)*.21+'px Anton,sans-serif';
    c.textBaseline='middle';c.textAlign='center';
@@ -140,9 +140,9 @@ export function typeFrame(c,p,t){
   c.save();
   c.translate(x,top+s.ascent+(1-enter)*s.size*.086);
   c.font=font(s.size);
-  c.globalAlpha=.84+.16*enter;
+  c.globalAlpha=.94+.06*enter;
   if(single&&!small){
-   const z=1+.045*(1-enter);
+   const z=1+.025*(1-enter);
    c.translate(s.width/2,-s.height/2);c.scale(z,z);c.translate(-s.width/2,s.height/2)
   }
   const paint=(text,px,fill,hollow)=>{

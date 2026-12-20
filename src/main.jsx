@@ -1,8 +1,9 @@
 import {Styles} from './Styles.jsx';
-import {audioKey,recalled,fingerprint,recallFingerprint,rememberFingerprint} from './identify.js';
+import {signature,knownRecording,saveRecording,samplePositions} from './recordings.js';
+import {recordingId,audioKey,recalled,fingerprint,recallFingerprint,rememberFingerprint} from './identify.js';
 import {opening} from './opening.js';
 import {outputFrameAtClipTime,projectClock} from './clock.js';
-import {identity,catalog,recognize,fetchArt,storeMatch} from './identify.js';
+import {identity,recognize,fetchArt,storeMatch} from './identify.js';
 import {Folder} from "./Folder.jsx";
 import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -65,22 +66,19 @@ function App(){
  if(!await apply(item?.images))note('Capa não encontrada. Confira artista e faixa ou importe uma imagem.');
  return item?{...info,...item}:info
  }
- async function identify(base,duration,start,bySound,keep,forceSound=false){
+ async function identify(base,duration,start,bySound,keep,forceSound=false,analysis=audio?.analysis){
  let info=base;
  if(!forceSound&&(online||bySound)){
  setBusy('catalog');
- const [item,lyricsHit]=await Promise.all([storeMatch(base,duration,suggest).catch(()=>null),catalog(base,duration).catch(()=>null)]);
- if(item||lyricsHit){
-  const match=item||lyricsHit;
+ const match=await storeMatch(base,duration,suggest).catch(()=>null);
+ if(match){
   suggest([]);setCredit(match.source);
   return await findArt({...base,...match},duration,keep,false)
  }
  }
  if(bySound&&token.trim()){
  const length=Math.min(12,duration);
- const at=Math.min(duration-length,Math.max(0,start));
- const alt=Math.min(duration-length,duration*(at<duration*.45?.63:.22));
- const offsets=Math.abs(alt-at)>=length?[at,alt]:[at];
+ const offsets=samplePositions(analysis,duration,start);
  try{
  for(const [index,offset] of offsets.entries()){
  setBusy(index?'retrying':'identifying');
@@ -105,6 +103,7 @@ function App(){
   suggest([]);autoCut.current=choice!=='all';pastCuts.current=[];
   setP(x=>({...x,artist:item.artist,title:item.title,album:item.album||'',coverUrl:'',coverId:''}));
   setCredit('Faixa escolhida por você');
+  try{saveRecording(audio.signature,item)}catch{}
   try{await findArt(item,audio.duration,false)}finally{setBusy('')}
  }
  async function byName(){
@@ -238,19 +237,21 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  const at=Math.max(0,(result.duration-12)*.43);
  const sample=await vocalSamples(at,Math.min(result.duration,12)).catch(()=>null);
  result.key=sample?await audioKey(sample).catch(()=>''):'';result.fp=sample?fingerprint(sample):'';
- const saved=!reference&&(recalled(result.key)||recallFingerprint(result.fp));
- const base={...(reference?referenceMetadata:saved||identity(file.name||result.name,meta)),album:reference?referenceMetadata.album:meta.album};
+ result.signature=signature(result.analysis);
+ const saved=!reference&&(recalled(result.key)||knownRecording(result.signature)||recallFingerprint(result.fp)||
+  (online&&await recordingId(meta).catch(()=>null)));
+ const base={...(reference?referenceMetadata:saved||identity(file.name||result.name,meta)),album:reference?referenceMetadata.album:(saved?.album||meta.album)};
  const allow=soundID&&!!token.trim();
  const id=reference?{...base,source:'Edição de referência'}:base;
  const {artist}=id;setCredit(id.source);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
- setDemo(false);setAudio(result);setP(x=>({...x,reason,offset:-2/x.fps,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,album:base.album||'',title:id.title.slice(0,90),captionText:'',lines:[],layout:'record'}))
+ setDemo(false);setAudio(result);setP(x=>({...x,reason,offset:-.10,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,album:base.album||'',title:id.title.slice(0,90),captionText:'',lines:[],layout:'record'}))
  if((allow||online)&&!(reference&&artFile)&&(reference||saved||base.source==='Metadados da faixa'&&!allow)){
  const resolved=await findArt(base,result.duration,!!artFile);
  setP(x=>({...x,artist:resolved.artist||x.artist,title:resolved.title||x.title,album:resolved.album||base.album||'',year:resolved.year||x.year}));
  }else if(!reference&&(allow||online)){
- const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),allow,!!artFile);
+ const detected=await identify(base,result.duration,start||Math.min(30,result.duration*.28),allow,!!artFile,false,result.analysis);
  setCredit(detected.source);
  if(detected.artist!==artist||detected.title!==id.title||detected.album){
  setP(x=>x.artist===artist&&x.title===id.title.slice(0,90)?{...x,title:detected.title,artist:detected.artist,album:detected.album||x.album,year:detected.year||x.year}:x);
@@ -295,13 +296,13 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  player.current?.seekTo(0)
  }
  function remember(){
- try{if(audio.key)localStorage.setItem(audio.key,JSON.stringify({artist:p.artist.trim(),title:p.title.trim()}));rememberFingerprint(audio.fp,p);setCredit('Salvo para este áudio neste navegador.')}
+ try{if(audio.key)localStorage.setItem(audio.key,JSON.stringify({artist:p.artist.trim(),title:p.title.trim()}));rememberFingerprint(audio.fp,p);saveRecording(audio.signature,p);setCredit('Gravação salva neste navegador para reconhecer outros trechos.')}
  catch{setError('O navegador bloqueou o armazenamento local.')}
  }
  const auto=()=>{setP(x=>({...x,variant:(x.variant||0)+1,layout:'motion'}));player.current?.seekTo(0)};
  return <div className="studio simpleStudio">
  <style>{`.simpleStudio{max-width:1100px;margin:auto;padding:20px;display:block;height:auto;min-height:100vh}.simpleStudio header{position:static;display:flex;justify-content:space-between;margin-bottom:18px}.simpleStudio main{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);height:auto;gap:20px}.simpleStudio .left,.simpleStudio .center{padding:16px;border:1px solid #ffffff18;border-radius:14px;overflow:visible;min-width:0}.simpleStudio .stage{min-height:0;padding:0;background:#101010}.simpleStudio label{display:block;margin:12px 0}.simpleStudio .media{width:100%}.simpleStudio details{margin:16px 0}.simpleStudio .styleChoice{display:flex;gap:8px}.simpleStudio .styleChoice button{flex:1;padding:14px 8px}.simpleStudio .styleChoice button[aria-pressed=true]{border:1px solid #e2c66a;background:#34342a}.simpleStudio .preview{margin:auto}.simpleStudio .delivery{margin-bottom:16px}@media(max-width:720px){.simpleStudio main{grid-template-columns:1fr}.simpleStudio .center{grid-row:1}.simpleStudio{padding:10px}}`}</style>
- <header><div className="brand">RAI MOTION <small style={{fontSize:11,color:"#d7bc77"}}>TIPOGRAFIA 5</small></div><button className="primary" disabled={blocked||!audio||!loaded} onClick={()=>render()}>Exportar MP4</button></header>
+ <header><div className="brand">RAI MOTION <small style={{fontSize:11,color:"#d7bc77"}}>TIPOGRAFIA 6</small></div><button className="primary" disabled={blocked||!audio||!loaded} onClick={()=>render()}>Exportar MP4</button></header>
  <div className="delivery" role="status">{busy?'Preparando música e capa…':listening?voice:job?.status==='rendering'?'Exportando '+Math.floor(job.progress*100)+'%':audio?voice:'Reproduza a prévia ou importe sua música'} {last&&job?.status==="done"&&<a href={last.url} download={last.name}>Baixar MP4</a>}</div>
  <main><aside className="left"><h2>1. Música</h2><input ref={audioInput} type="file" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/><button className="media" disabled={blocked} onClick={()=>audioInput.current.click()}>♫ {audio?'Trocar música':'Importar música'}</button>
  {audio&&<><p><b>{p.title}</b><br/>{p.artist}</p><small>{credit}</small><p>{p.coverUrl?<img src={p.coverUrl} alt="Capa do álbum" style={{width:100,borderRadius:5}}/>:'Capa oficial não encontrada'}</p><small>{artNote}</small></>}
@@ -335,9 +336,10 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  <input type="range" min="0" max={audio.duration-p.duration} step=".1" value={draftStart??p.start} onChange={e=>setDraftStart(Number(e.target.value))}/></label>
  <button disabled={draftStart==null||blocked} onClick={changeStart}>Usar este trecho</button></>}
  </section>}
- <details><summary>Corrigir música ou letra</summary><label>Artista<input value={p.artist} onChange={e=>set('artist',e.target.value)}/></label><label>Título<input value={p.title} onChange={e=>set('title',e.target.value)}/></label><button disabled={!audio||blocked||!p.title.trim()} onClick={byName}>Buscar pelo nome</button><button disabled={!audio||blocked||!p.title.trim()||!p.artist.trim()} onClick={remember}>Lembrar desta faixa</button><button disabled={!audio||blocked} onClick={artOnly}>Buscar capa</button><input ref={coverInput} type="file" hidden accept="image/*" onChange={e=>load('cover',e.target.files[0])}/><button onClick={()=>coverInput.current.click()}>Importar capa</button><button disabled={!audio||blocked||listening} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra novamente</button><label>Importar LRC/SRT<input type="file" accept=".lrc,.srt" onChange={importSubs}/></label><textarea rows={5} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><label>Chave AudD (opcional)<input type="password" value={token} onChange={e=>{setToken(e.target.value);setSoundID(false)}}/></label><label><input type="checkbox" disabled={!token.trim()} checked={soundID&&!!token.trim()} onChange={e=>setSoundID(e.target.checked)}/> Se a busca falhar, enviar até dois trechos de 12 s ao AudD por música nesta sessão. Pode consumir cota.</label><button disabled={!audio||blocked||!token.trim()} onClick={()=>{if(confirm('Enviar até dois trechos de 12 s ao AudD? Pode consumir cota.'))again()}}>Reconhecer pelo áudio</button></details></aside>
+ {audio&&!p.artist&&<p><small>Sem artista confirmado. Busque pelo nome ou use o reconhecimento pelo áudio com a sua chave AudD.</small></p>}
+ <details><summary>Identificar música ou corrigir letra</summary><label>Artista<input value={p.artist} onChange={e=>set('artist',e.target.value)}/></label><label>Título<input value={p.title} onChange={e=>set('title',e.target.value)}/></label><button disabled={!audio||blocked||!p.title.trim()} onClick={byName}>Buscar pelo nome</button><button disabled={!audio||blocked||!p.title.trim()||!p.artist.trim()} onClick={remember}>Lembrar desta faixa</button><button disabled={!audio||blocked} onClick={artOnly}>Buscar capa</button><input ref={coverInput} type="file" hidden accept="image/*" onChange={e=>load('cover',e.target.files[0])}/><button onClick={()=>coverInput.current.click()}>Importar capa</button><button disabled={!audio||blocked||listening} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra novamente</button><label>Importar LRC/SRT<input type="file" accept=".lrc,.srt" onChange={importSubs}/></label><textarea rows={5} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><label>Chave AudD (opcional)<input type="password" value={token} onChange={e=>{setToken(e.target.value);setSoundID(false)}}/></label><label><input type="checkbox" disabled={!token.trim()} checked={soundID&&!!token.trim()} onChange={e=>setSoundID(e.target.checked)}/> Se a busca falhar, enviar até dois trechos de 12 s ao AudD por música nesta sessão. Pode consumir cota.</label><button disabled={!audio||blocked||!token.trim()} onClick={()=>{if(confirm('Enviar até dois trechos de 12 s ao AudD? Pode consumir cota.'))again()}}>Reconhecer pelo áudio</button></details></aside>
  <section className="center"><div className="stage"><div className="preview" style={{aspectRatio:width+'/'+height,width:width>height?'100%':'min(100%, 48vh)'}}><Player ref={player} component={Scene} inputProps={{project:p}} durationInFrames={frames} compositionWidth={width} compositionHeight={height} fps={p.fps} style={{width:'100%',height:'100%'}} loop acknowledgeRemotionLicense/></div></div><div className="transport"><button onClick={()=>player.current?.toggle()}>{playing?'Pausar':'Reproduzir'}</button><span>{formatTime(frame/p.fps)} / {formatTime(frames/p.fps)}</span></div><input aria-label="Posição" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/>{error&&<p role="alert">{error}</p>}</section>
- </main><footer><span>RAI MOTION · Tipografia 5</span><span>Processamento no navegador</span></footer>
+ </main><footer><span>RAI MOTION · Tipografia 6</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);
