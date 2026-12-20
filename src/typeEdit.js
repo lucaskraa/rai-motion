@@ -55,7 +55,9 @@ export function typePlan(lines,duration,wide){
    cards.push({at,end:stop,rows,style,kind,index:cards.length})
   };
   if(line.rows?.length){
-   add(line.rows.filter(r=>r.at<end),end,line.style,'stack');
+   const recorded=line.rows.filter(r=>r.at<end);
+   const mapped=recorded.map((r,j)=>({...r,words:tokens({time:r.at,text:r.text},recorded[j+1]?.at??end)}));
+   add(mapped,end,line.style,'stack');
    continue
   }
   const words=tokens(line,end);
@@ -93,16 +95,26 @@ export function typeFrame(c,p,t){
  const {width:w,height:h}=c.canvas;
  const cards=p.typeCards;
  const card=cards.findLast(q=>q.at<=t+1e-7);
- const i=card?.index??0,style=card?.style,rows=card?.rows;
+ const i=card?.index??0,rows=card?.rows;
+ const contrast=p.theme==='normal'&&p.captionEffect==='type'&&p.reference;
+ const style=contrast?null:card?.style;
  const pure=p.captionEffect==='mono';
  const white=style?['paper','scarlet','gold','blue'].includes(style):i%2===0;
  const paper=white?'#fafafa':'#070708',ink=white?'#09090b':'#fffefa';
  const palette=style==='roots'?palettes.roots:palettes[p.theme]||palettes.normal;
  c.save();c.fillStyle=paper;c.fillRect(0,0,w,h);
  if(!pure&&style==='island')island(c,w,h);
- if(!card||t>=card.end){c.restore();return}
- const outline=!pure&&(card.kind==='outline'||p.captionEffect==='outline');
- const small=card.kind==='small'&&!outline&&!pure;
+ if(!card||t>=card.end){
+  if(p.artist&&(!card||card===cards.at(-1))){
+   const label=(card?p.title:p.artist).toUpperCase();
+   c.font=Math.min(w,h)*.21+'px Anton,sans-serif';
+   c.textBaseline='middle';c.textAlign='center';
+   c.fillStyle=ink;c.fillText(label,w*.5,h*.5,w*.81)
+  }
+  c.restore();return
+ }
+ const outline=!pure&&(card.kind==='outline'||p.captionEffect==='outline'||contrast&&[1,4,7].includes(i%9));
+ const small=(card.kind==='small'||contrast&&i%9===3)&&!outline&&!pure;
  const single=rows.length===1;
  const serif=style==='scarlet'&&rows[0].text.length>5;
  const face=small?'bold SIZEpx Arial,sans-serif':serif?'SIZEpx Display,serif':'SIZEpx Anton,Impact,sans-serif';
@@ -135,7 +147,7 @@ export function typeFrame(c,p,t){
   const enter=ease(age/Math.min(.135,(card.end-s.row.at)*.36));
   const last=j===rows.length-1;
   const color=!pure&&(style==='roots'?palette[j===0?0:2]:style==='island'&&last?'#27dd3c':
-   (style==='lime'||(last&&(hues[style]||card.kind==='accent'||card.kind==='hit'&&i%3===2)))?accent:null);
+   (style==='lime'||(last&&(hues[style]||card.kind==='accent'||contrast&&i%9===5||card.kind==='hit'&&i%3===2)))?accent:null);
   const x=left?-block/2:-s.width/2;
   c.save();
   c.translate(x,top+s.ascent+(1-enter)*s.size*.086);

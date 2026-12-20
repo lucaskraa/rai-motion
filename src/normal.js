@@ -79,7 +79,8 @@ export function normal(c,p,state,time,image,photos=[]){
  if(state.stage!=='lyric'||!state.words.length){c.restore();return}
  const {words,start,end,t}=fragment(state);
  const mode=p.captionEffect||'flow',surf=p.theme==='surf',roots=p.theme==='roots';
- const rows=linesFor(words,mode),unit=Math.min(w,h);
+ const marked=surf&&p.lines?.[state.i]?.rows;
+ const rows=marked?.length?marked.map(r=>[{value:r.text,at:r.at}]):linesFor(words,mode),unit=Math.min(w,h);
  const accent=roots?['#ffd45b','#a2e6a0','#ff9974'][state.i%3]:surf?'#bfefff':'#ffe3bf';
  const specs=rows.map((row,i)=>{
   const last=i===rows.length-1,hero=last&&mode==='flow';
@@ -98,6 +99,7 @@ export function normal(c,p,state,time,image,photos=[]){
  const tail=end===state.end&&state.next-end>.12?Math.min(1,(end-t)/Math.min(.12,(end-start)/4)):1;
  let y=-height/2;
  for(const s of specs){
+  if(surf&&t+1e-7<s.at){y+=s.size*1.15;continue}
   const progress=ease((t-start)/Math.min(.18,(end-start)*.24));
   const hit=ease((t-s.at)/.095);
   const delayed=mode!=='soft'&&s.last&&s.at>start&&s.at<end-.25;

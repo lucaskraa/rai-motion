@@ -1,3 +1,4 @@
+import {rootsFrame} from './roots.js';
 import {typeFrame} from './typeEdit.js';
 import {normal} from './normal.js';
 import {phraseState} from './caption.js';
@@ -11,7 +12,10 @@ function square(c,img,x,y,d){const m=Math.min(img.width,img.height);c.drawImage(
 function circle(c,r,color){c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fillStyle=color;c.fill()}
 export function paint(c,p,frame,cover){const W=c.canvas.width,H=c.canvas.height;if(p.open){const clock=projectClock(p,frame),cut=Math.min(3.45,p.open.first);if(clock.outputTime<cut){opening(c,p,W,H,clock.outputTime,cut,p.coverUrl?cover:null);return}frame=clock.clipFrame}
  if(p.typeCards?.length&&['type','outline','mono'].includes(p.captionEffect)){
-  typeFrame(c,p,frame/p.fps-(p.offset||0));return
+  const t=frame/p.fps-(p.offset||0);
+  if(p.captionEffect==='type'&&p.theme==='roots')return rootsFrame(c,p,t);
+  if(p.captionEffect==='type'&&p.theme==='surf')return normal(c,{...p,captionEffect:'flow'},phraseState(p,frame),frame/p.fps,null,photos);
+  typeFrame(c,p,t);return
  }
  normal(c,p,phraseState(p,frame),frame/p.fps,p.coverUrl?cover:null,photos)}
 function opening(c,p,W,H,t,cut,cover){

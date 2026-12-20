@@ -1,3 +1,4 @@
+import {trimPadding} from './presentation.js';
 import {mediaType,decodeAiff,pcmWave} from './media.js';
 import {analyze} from '../server/analysis.mjs';
 import {dimensions} from './model.js';
@@ -78,7 +79,7 @@ export async function encode(p,progress){
  progress(.999);
  await Promise.race([out.finalize(),protect])
  }finally{clearInterval(watchdog)}
- return URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));
+ return URL.createObjectURL(new Blob([trimPadding(target.buffer,count/fps)],{type:'video/mp4'}));
  }catch(e){void out.cancel().catch(()=>{});throw e}
 }
 export async function vocalSamples(start,duration){

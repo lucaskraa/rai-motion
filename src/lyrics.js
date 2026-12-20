@@ -240,3 +240,14 @@ export function syncShift(a,rows){
  const zero=scores.find(x=>x.k===0).v;
  return peak.v>.033&&peak.v>mean*1.85&&peak.v>zero*1.45?peak.k/a.rate:0
 }
+
+// Reserve the complete export window even if the preferred lyric boundary
+// is a few seconds early or late. Never pad a short track with repeated audio.
+export function videoCut(a,total,rows=[],seconds=60,avoid=[]){
+ const duration=Math.min(total,seconds);
+ const best=highlight(a,total,rows,seconds,avoid);
+ const latest=Math.max(0,total-duration);
+ const start=Math.min(latest,total<=seconds+3&&rows.length?
+  Math.max(0,rows[0].time-2.5):best.start);
+ return {...best,start,duration}
+}

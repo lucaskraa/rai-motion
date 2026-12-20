@@ -7,8 +7,9 @@ export function opening(p){
  const leadFrames=Math.max(0,Math.ceil((target-Math.min(lines[0]?.time??Infinity,p.duration))*fps));
  const lead=leadFrames/fps;
  const rawStart=p.start-lead;
+ const frames=p.fixedSeconds?Math.round(Math.min(p.fixedSeconds,p.duration)*fps):leadFrames+Math.round(p.duration*fps);
  const entrance=Math.min(first+lead,3.45,p.duration+lead);
  const beats=(p.analysis?.beats||[]).map(t=>t-rawStart).filter(t=>t>=1.42&&t<=entrance-.12);
  const drop=beats.reduce((best,t)=>best==null||Math.abs(t-1.86)<Math.abs(best-1.86)?t:best,null)??Math.min(1.91,entrance-.12);
- return {leadFrames,lead,rawStart,drop,first:first+lead,frames:leadFrames+Math.round(p.duration*fps),silent:Math.max(0,Math.round(-rawStart*fps)),trim:Math.max(0,Math.round(rawStart*fps))}
+ return {leadFrames,lead,rawStart,drop,first:first+lead,frames,silent:Math.max(0,Math.round(-rawStart*fps)),trim:Math.max(0,Math.round(rawStart*fps))}
 }

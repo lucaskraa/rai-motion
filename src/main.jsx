@@ -10,7 +10,7 @@ import {Player} from '@remotion/player';
 import {Audio,Sequence,useCurrentFrame,useVideoConfig} from 'remotion';
 import {matches,jacket,referenceLines,referenceMetadata} from './reference.js';
 import {tags} from './tags.js';
-import {phrases,highlight,syncShift,timed,suspicious,lookup,subtitleRows} from './lyrics.js';
+import {phrases,videoCut,syncShift,timed,suspicious,lookup,subtitleRows} from './lyrics.js';
 import {upload,art,encode,vocalSamples} from './browser.js';
 import {paint} from './paint.js';
 import {typePlan} from './typeEdit.js';
@@ -25,13 +25,13 @@ function Scene({project}){
  return <><canvas ref={ref} width={width*scale} height={height*scale} style={{width:"100%",height:"100%"}}/>{project.audioUrl&&<Sequence from={project.open.silent} layout="none"><Audio src={project.audioUrl} trimBefore={project.open.trim}/></Sequence>}</>
 }
 function App(){
- const [settings,setP]=useState({...initial,title:'RAI MOTION',artist:'',theme:'normal',captionEffect:'type',layout:'record',format:'wide'}),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
+ const [settings,setP]=useState({...initial,title:'RAI MOTION',artist:'',theme:'roots',captionEffect:'type',layout:'record',format:'wide'}),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const pending=useRef(false),autoCut=useRef(false),cues=useRef([]);
- const [choice,choose]=useState('30'),pastCuts=useRef([]);
+ const [choice,choose]=useState('60'),pastCuts=useRef([]);
  function selectCut(mode,another=false){
  pastCuts.current=another?[...pastCuts.current,settings.start].slice(-4):[];
  choose(mode);autoCut.current=false;
- const cut=mode==='all'?{start:0,duration:audio.duration}:highlight(audio.analysis,audio.duration,cues.current,Number(mode),pastCuts.current);
+ const cut=mode==='all'?{start:0,duration:audio.duration}:videoCut(audio.analysis,audio.duration,cues.current,Number(mode),pastCuts.current);
  player.current?.seekTo(0);setP(x=>({...x,reason:null,...cut}))
  }
  const [last,setLast]=useState(null),[sent,setSent]=useState(false);
@@ -122,7 +122,7 @@ function App(){
  cues.current=audio.subtitles;
  if(autoCut.current){
  autoCut.current=false;
- const cut=highlight(audio.analysis,audio.duration,cues.current,Number(choice));
+ const cut=videoCut(audio.analysis,audio.duration,cues.current,Number(choice));
  if(cut.start===settings.start&&cut.duration===settings.duration){setP(x=>({...x,reason:cut.reason}))}else{
  player.current?.seekTo(0);setP(x=>({...x,reason:null,...cut}));return
  }
@@ -152,7 +152,7 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  cues.current=full;
  if(autoCut.current&&full.length){
  autoCut.current=false;
- const cut=highlight(audio.analysis,audio.duration,full,Number(choice));
+ const cut=videoCut(audio.analysis,audio.duration,full,Number(choice));
  if(cut.start===settings.start&&cut.duration===settings.duration){setP(x=>({...x,reason:cut.reason}))}else{
  player.current?.seekTo(0);setP(x=>({...x,reason:null,...cut}));return
  }
@@ -186,9 +186,9 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  {time:0,end:1.8,text:'No ritmo da voz',rows:[{at:0,text:'No ritmo'},{at:.68,text:'da voz'}]},
  {time:1.8,end:2.6,text:'Som'},{time:2.6,end:3.35,text:'Som'},
  {time:3.35,end:5.6,text:'Deixa a batida chegar'},{time:5.6,end:7.4,text:'Sente o grave'}];
- const project=audio?settings:{...settings,duration:7.4,lines};
+ const project=audio?{...settings,fixedSeconds:choice==='all'?null:Number(choice)}:{...settings,duration:7.4,lines};
  return {...project,plan,loaded,open:opening(project),typeCards:typePlan(lines,project.duration,settings.format==='wide')}
- },[settings,plan,loaded,audio]);
+ },[settings,plan,loaded,audio,choice]);
  const player=useRef(null),audioInput=useRef(null),coverInput=useRef(null);
  useEffect(()=>{if(loaded&&!audio)player.current?.seekTo(p.open.leadFrames+Math.round(.97*p.fps))},[loaded]);
  useEffect(()=>{setJob(j=>j?.status==="rendering"?j:null)},[settings]);
@@ -201,8 +201,8 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  note('');
  const reference=await matches(file).catch(()=>false);result.reference=reference;
  const guide=reference?referenceLines(0,result.duration):[];
- const {start,duration,reason}=highlight(result.analysis,result.duration,guide,30);
- autoCut.current=!reference;cues.current=guide;pastCuts.current=[];choose('30');
+ const {start,duration,reason}=videoCut(result.analysis,result.duration,guide,60);
+ autoCut.current=!reference;cues.current=guide;pastCuts.current=[];choose('60');
  const meta=await tags(file).catch(()=>({}));result.meta=meta;
  if(reference){Object.assign(meta,referenceMetadata);const videoUrl=URL.createObjectURL(file);
  try{meta.image=await jacket(videoUrl).catch(()=>null)}finally{URL.revokeObjectURL(videoUrl)}}
@@ -270,14 +270,14 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  const auto=()=>{setP(x=>({...x,variant:(x.variant||0)+1,layout:'motion'}));player.current?.seekTo(0)};
  return <div className="studio simpleStudio">
  <style>{`.simpleStudio{max-width:1100px;margin:auto;padding:20px;display:block;height:auto;min-height:100vh}.simpleStudio header{position:static;display:flex;justify-content:space-between;margin-bottom:18px}.simpleStudio main{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);height:auto;gap:20px}.simpleStudio .left,.simpleStudio .center{padding:16px;border:1px solid #ffffff18;border-radius:14px;overflow:visible;min-width:0}.simpleStudio .stage{min-height:0;padding:0;background:#101010}.simpleStudio label{display:block;margin:12px 0}.simpleStudio .media{width:100%}.simpleStudio details{margin:16px 0}.simpleStudio .styleChoice{display:flex;gap:8px}.simpleStudio .styleChoice button{flex:1;padding:14px 8px}.simpleStudio .styleChoice button[aria-pressed=true]{border:1px solid #e2c66a;background:#34342a}.simpleStudio .preview{margin:auto}.simpleStudio .delivery{margin-bottom:16px}@media(max-width:720px){.simpleStudio main{grid-template-columns:1fr}.simpleStudio .center{grid-row:1}.simpleStudio{padding:10px}}`}</style>
- <header><div className="brand">RAI MOTION <small style={{fontSize:11,color:"#d7bc77"}}>TIPOGRAFIA 3</small></div><button className="primary" disabled={blocked||!audio||!loaded} onClick={()=>render()}>Exportar MP4</button></header>
+ <header><div className="brand">RAI MOTION <small style={{fontSize:11,color:"#d7bc77"}}>TIPOGRAFIA 4</small></div><button className="primary" disabled={blocked||!audio||!loaded} onClick={()=>render()}>Exportar MP4</button></header>
  <div className="delivery" role="status">{busy?'Preparando música e capa…':listening?voice:job?.status==='rendering'?'Exportando '+Math.floor(job.progress*100)+'%':audio?voice:'Reproduza a prévia ou importe sua música'} {last&&job?.status==="done"&&<a href={last.url} download={last.name}>Baixar MP4</a>}</div>
  <main><aside className="left"><h2>1. Música</h2><input ref={audioInput} type="file" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/><button className="media" disabled={blocked} onClick={()=>audioInput.current.click()}>♫ {audio?'Trocar música':'Importar música'}</button>
  {audio&&<><p><b>{p.title}</b><br/>{p.artist}</p><small>{credit}</small><p>{p.coverUrl?<img src={p.coverUrl} alt="Capa do álbum" style={{width:100,borderRadius:5}}/>:'Capa oficial não encontrada'}</p><small>{artNote}</small></>}
- <h2>2. Estilo</h2><div className="styleChoice"><button aria-pressed={p.theme==='normal'} onClick={()=>set('theme','normal')}>Normal<br/><small>Contraste</small></button><button aria-pressed={p.theme==='roots'} onClick={()=>setP(x=>({...x,theme:'roots',layout:'record',look:0}))}>Reggae<br/><small>Roots</small></button><button aria-pressed={p.theme==='surf'} onClick={()=>setP(x=>({...x,theme:'surf',layout:'record',look:0}))}>Ondas<br/><small>Mar</small></button></div>
+ <h2>2. Estilo</h2><div className="styleChoice"><button aria-pressed={p.theme==='normal'} onClick={()=>setP(x=>({...x,theme:'normal',captionEffect:'type'}))}>Normal<br/><small>Contraste</small></button><button aria-pressed={p.theme==='roots'} onClick={()=>setP(x=>({...x,theme:'roots',layout:'record',captionEffect:'type',look:0}))}>Reggae<br/><small>Roots</small></button><button aria-pressed={p.theme==='surf'} onClick={()=>setP(x=>({...x,theme:'surf',layout:'record',captionEffect:'type',look:0}))}>Ondas<br/><small>Mar</small></button></div>
  <label>Estilo da letra
  <select value={p.captionEffect} onChange={e=>set('captionEffect',e.target.value)}>
- <option value="type">Tipografia · corte na voz</option>
+ <option value="type">{p.theme==='roots'?'Reggae · cartaz e bandeira':p.theme==='surf'?'Ondas · letra sobre o mar':'Normal · cortes e contornos'}</option>
  <option value="outline">Contorno · palavra por palavra</option>
  <option value="mono">Preto e branco · blocos</option>
  <option value="flow">Destaque · palavra final</option>
@@ -290,7 +290,9 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><small>Adiantar</small><button onClick={()=>set('offset',0)}>Zerar</button><small>Atrasar</small></div>
  <h2>3. Vídeo</h2><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Duração<select disabled={!audio||blocked} value={choice} onChange={e=>selectCut(e.target.value)}><option value="15">15 segundos</option><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="90">1 minuto e 30</option><option value="all">Faixa inteira</option></select></label>
  {audio&&choice!=='all'&&<section aria-label="Trecho da música">
- <strong>{formatTime(p.start)} – {formatTime(Math.round(p.start+p.duration))}</strong>
+ <strong>Vídeo de {formatTime(frames/p.fps)} · intro incluída</strong>
+ <div><small>Trecho da faixa · {formatTime(Math.max(0,p.open.rawStart))} – {formatTime(Math.round(p.open.rawStart+frames/p.fps))}</small></div>
+ {audio.duration<Number(choice)&&<small>A faixa é mais curta. O vídeo termina com o áudio.</small>}
  <p style={{margin:'4px 0 10px'}}><small>{p.duration>=audio.duration?'Faixa inteira':p.reason||'Energia, ritmo e melodia'}</small></p>
  {audio.duration>Number(choice)+3&&<div className="styleChoice">
  <button disabled={blocked||listening} onClick={()=>selectCut(choice)}>Melhor trecho</button>
@@ -298,7 +300,7 @@ const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  </div>}</section>}
  <details><summary>Corrigir música ou letra</summary><label>Artista<input value={p.artist} onChange={e=>set('artist',e.target.value)}/></label><label>Título<input value={p.title} onChange={e=>set('title',e.target.value)}/></label><button disabled={!audio||blocked} onClick={artOnly}>Buscar capa</button><input ref={coverInput} type="file" hidden accept="image/*" onChange={e=>load('cover',e.target.files[0])}/><button onClick={()=>coverInput.current.click()}>Importar capa</button><button disabled={!audio||blocked||listening} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra novamente</button><label>Importar LRC/SRT<input type="file" accept=".lrc,.srt" onChange={importSubs}/></label><textarea rows={5} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><label>Chave AudD (opcional)<input type="password" value={token} onChange={e=>setToken(e.target.value)}/></label><button disabled={!audio||blocked||!token} onClick={()=>{if(confirm('Enviar trecho ao AudD?'))again()}}>Reconhecer pelo áudio</button></details></aside>
  <section className="center"><div className="stage"><div className="preview" style={{aspectRatio:width+'/'+height,width:width>height?'100%':'min(100%, 48vh)'}}><Player ref={player} component={Scene} inputProps={{project:p}} durationInFrames={frames} compositionWidth={width} compositionHeight={height} fps={p.fps} style={{width:'100%',height:'100%'}} loop acknowledgeRemotionLicense/></div></div><div className="transport"><button onClick={()=>player.current?.toggle()}>{playing?'Pausar':'Reproduzir'}</button><span>{formatTime(frame/p.fps)} / {formatTime(frames/p.fps)}</span></div><input aria-label="Posição" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/>{error&&<p role="alert">{error}</p>}</section>
- </main><footer><span>RAI MOTION · Tipografia 3</span><span>Processamento no navegador</span></footer>
+ </main><footer><span>RAI MOTION · Tipografia 4</span><span>Processamento no navegador</span></footer>
  </div>
 }
 createRoot(document.getElementById('root')).render(<App/>);
