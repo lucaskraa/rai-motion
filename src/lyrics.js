@@ -39,11 +39,55 @@ function musicScore(data,rate){
   .32*opening/head+.18*Math.min(1,beats*rate/data.length/2)
 }
 const penalty=(avoid,start,d)=>avoid.reduce((n,x)=>n+4*Math.max(0,1-Math.abs(x-start)/(d*.85)),0);
+// Compare changes in six frequency ranges over six seconds. Repeated
+// passages must be separated and have internal motion (ignore steady tones).
+function recurrence(a,total){
+ const n=Math.min(1200,Math.floor(total));
+ const marks=new Float32Array(n);
+ if(n<25||a.levels[0]?.length<27)return marks;
+ const bands=Array.from({length:n},(_,i)=>{
+  const out=new Float32Array(6);
+  const start=Math.floor(i*a.rate),end=Math.floor((i+1)*a.rate);
+  for(let k=start;k<end&&k<a.levels.length;k++)
+   for(let b=0;b<24;b++)out[b>>2]+=a.levels[k][3+b]/(4*a.rate);
+  return out
+ });
+ const signatures=bands.map((base,i)=>{
+  if(i+6>n)return null;
+  const vector=[];
+  for(let b=0;b<6;b++){
+   let avg=0;
+   for(let j=0;j<6;j++)avg+=bands[i+j][b]/6;
+   for(let j=0;j<6;j++)vector.push(bands[i+j][b]-avg)
+  }
+  const length=Math.hypot(...vector);
+  return length>.09?vector.map(x=>x/length):null
+ });
+ for(let i=0;i<n;i++){
+  if(!signatures[i])continue;
+  for(let j=i+14;j<n;j++){
+   if(!signatures[j])continue;
+   let dot=0;
+   for(let k=0;k<36;k++)dot+=signatures[i][k]*signatures[j][k];
+   if(dot>.84){
+    marks[i]=Math.max(marks[i],dot);marks[j]=Math.max(marks[j],dot)
+   }
+  }
+ }
+ return marks
+}
 export function excerpt(a,total,d,avoid=[]){
+ const echoes=recurrence(a,total);
  let best=-Infinity,start=0;
  for(let sec=0;sec<=total-d;sec++){
   const rows=a.levels.slice(Math.floor(sec*a.rate),Math.ceil((sec+d)*a.rate));
-  const score=musicScore(rows,a.rate)-penalty(avoid,sec,d);
+  const window=Math.max(1,Math.round(a.rate*Math.min(6,d*.25)));
+  const head=musicScore(rows.slice(0,window),a.rate);
+  const tail=musicScore(rows.slice(-window),a.rate);
+  const before=sec?musicScore(a.levels.slice(Math.max(0,Math.floor(sec*a.rate)-window),Math.floor(sec*a.rate)),a.rate):head;
+  const rise=Math.min(.3,Math.max(0,head-before));
+  const repeat=(echoes[sec]||0)+(echoes[sec+1]||0)+(echoes[sec+2]||0);
+  const score=musicScore(rows,a.rate)+.17*repeat+.4*head+.18*tail+.52*rise-penalty(avoid,sec,d);
   if(score>best){best=score;start=sec}
  }
  return a.beats?.find(t=>t>=start&&t<=start+.55&&t+d<=total)??start
@@ -167,7 +211,7 @@ export function subtitleRows(text){
 }
 
 // Prefer repeated hooks with a vocal entrance, dynamics and a clean phrase ending.
-export function highlight(a,total,rows=[],target=60,avoid=[]){
+export function highlight(a,total,rows=[],target=60,avoid=[],fixed=false){
  const d=Math.min(total,target);
  if(total<=target+3)return {start:0,duration:total};
  const cues=rows.filter(r=>r.time>=0&&r.time<total&&r.text?.trim());
@@ -186,7 +230,7 @@ export function highlight(a,total,rows=[],target=60,avoid=[]){
  let best=-Infinity,winner;
  for(let i=0;i<cues.length;i++){
  const start=cues[i].time;
- if(total-start<d*.85)continue;
+ if(total-start<(fixed?d:d*.85))continue;
  const beginsSection=j=>j===0||cues[j].time-(cues[j-1].end??cues[j-1].time+3.3)>.5||/[.!?…]$/.test(cues[j-1].text);
  const hook=j=>counts.get(key(cues[j]))>1;
  const cutCost=j=>Math.abs(cues[j].time-start-d)/d+(beginsSection(j)?0:.068)+(hook(j)&&hook(j-1)?.13:0);
@@ -195,20 +239,32 @@ export function highlight(a,total,rows=[],target=60,avoid=[]){
  if(cues[j].time>=start+d*.82)options.push(j)
  }
  const boundary=options.sort((a,b)=>cutCost(a)-cutCost(b))[0];
- if(boundary==null&&total-start>d*1.16)continue;
- const end=boundary!=null?cues[boundary].time-.015:total;
+ if(!fixed&&boundary==null&&total-start>d*1.16)continue;
+ const lead=fixed?Math.ceil(30*Math.max(2.05,Math.min(2.65,3.35*60/(a.bpm||86))))/30:0;
+ const end=fixed?start+Math.max(.01,d-lead):boundary!=null?cues[boundary].time-.015:total;
  const duration=end-start;
  const span=cues.slice(i).filter(r=>r.time<end);
  const hooks=span.filter(r=>counts.get(key(r))>1).length;
- const data=a.levels.slice(Math.floor(start*a.rate),Math.ceil(end*a.rate));
+ const data=a.levels.slice(Math.max(0,Math.floor((start-lead)*a.rate)),Math.ceil(end*a.rate));
  const previousPenalty=penalty(avoid,start,d);
  const chorus=refrain.has(i)&&!refrain.has(i-1);
- const hookScore=chorus?.88:refrain.has(i)?.35:0;
+ const hookScore=chorus?1.15:refrain.has(i)?.3:0;
+ // Reward an early hook even if the chorus itself is too close to the end.
+ const early=span.findIndex((r,k)=>r.time-start<=Math.min(14,d*.35)&&refrain.has(i+k)&&!refrain.has(i+k-1));
+ const firstHook=early<0?0:.42*(1-(span[early].time-start)/d);
+ const tail=span.at(-1);
+ const nextTime=cues[i+span.length]?.time??total;
+ const tailGap=end-Math.min(nextTime,tail.end??tail.time+4);
+ const chopped=nextTime>end+.16&&end-tail.time<.7;
+ const cleanEnd=Math.abs(end-nextTime)<.3||Math.abs(end-(tail.end??Infinity))<.4;
+ const ending=fixed?(cleanEnd?.2:chopped?-.35:0)-Math.min(.9,Math.max(0,tailGap-1)*.15):0;
+ const openingGap=(span[1]?.time??end)-Math.min(span[0].end??start+4,end);
+ const silenceCost=Math.min(.8,Math.max(0,openingGap-1)*.16);
  const coverage=span.reduce((sum,r,k)=>sum+Math.max(0,Math.min(span[k+1]?.time??end,r.end??r.time+3.8)-r.time),0)/duration;
  const hookStart=hook(i)&&(i===0||!hook(i-1)||beginsSection(i));
  const complete=beginsSection(i)&&!/^([,;]|e |mas |que |and |but |cause |or |porque )/i.test(cues[i].text);
- const score=(complete?.24:0)+(hookStart?.28:0)+(boundary!=null&&beginsSection(boundary)?.12:0)-previousPenalty+
- musicScore(data,a.rate)+hookScore+.4*coverage+
+ const score=(complete?.24:0)+(hookStart?.28:0)+(!fixed&&boundary!=null&&beginsSection(boundary)?.12:0)-previousPenalty+
+ musicScore(data,a.rate)+hookScore+firstHook+ending-silenceCost+.65*coverage+
  .4*Math.min(1,span.length*3/duration)+.25*hooks/span.length+
  (counts.get(key(cues[i]))>1?.14:0)+(i===0||cues[i].time-cues[i-1].time>3.4?.09:0)-
  Math.abs(duration-d)/d;
@@ -245,7 +301,7 @@ export function syncShift(a,rows){
 // is a few seconds early or late. Never pad a short track with repeated audio.
 export function videoCut(a,total,rows=[],seconds=60,avoid=[]){
  const duration=Math.min(total,seconds);
- const best=highlight(a,total,rows,seconds,avoid);
+ const best=highlight(a,total,rows,seconds,avoid,true);
  const latest=Math.max(0,total-duration);
  const start=Math.min(latest,total<=seconds+3&&rows.length?
   Math.max(0,rows[0].time-2.5):best.start);

@@ -79,18 +79,6 @@ export function typePlan(lines,duration,wide){
  return cards
 }
 
-function island(c,w,h){
- c.fillStyle='#073421';c.fillRect(0,0,w,h);
- c.fillStyle='#090a09';
- for(const x of [0,w]){
-  c.beginPath();c.moveTo(x,0);c.lineTo(w/2,h/2);c.lineTo(x,h);c.fill()
- }
- c.lineWidth=Math.min(w,h)*.11;c.strokeStyle='#56451b';
- for(const x of [0,w]){
-  c.beginPath();c.moveTo(x,0);c.lineTo(w-x,h);c.stroke()
- }
-}
-
 export function typeFrame(c,p,t){
  const {width:w,height:h}=c.canvas;
  const cards=p.typeCards;
@@ -103,7 +91,7 @@ export function typeFrame(c,p,t){
  const paper=white?'#fafafa':'#070708',ink=white?'#09090b':'#fffefa';
  const palette=style==='roots'?palettes.roots:palettes[p.theme]||palettes.normal;
  c.save();c.fillStyle=paper;c.fillRect(0,0,w,h);
- if(!pure&&style==='island')island(c,w,h);
+
  if(!card||t>=card.end){
   if(p.artist&&(!card||card===cards.at(-1))){
    const label=(card?p.title:p.artist).toUpperCase();
@@ -144,7 +132,7 @@ export function typeFrame(c,p,t){
   const top=y;y+=s.height+gap;
   const age=t-s.row.at;
   if(age< -1e-7)continue;
-  const enter=ease(age/Math.min(.135,(card.end-s.row.at)*.36));
+  const enter=ease(age/Math.min(.095,(card.end-s.row.at)*.36));
   const last=j===rows.length-1;
   const color=!pure&&(style==='roots'?palette[j===0?0:2]:style==='island'&&last?'#27dd3c':
    (style==='lime'||(last&&(hues[style]||card.kind==='accent'||contrast&&i%9===5||card.kind==='hit'&&i%3===2)))?accent:null);
@@ -152,7 +140,7 @@ export function typeFrame(c,p,t){
   c.save();
   c.translate(x,top+s.ascent+(1-enter)*s.size*.086);
   c.font=font(s.size);
-  c.globalAlpha=.52+.48*enter;
+  c.globalAlpha=.84+.16*enter;
   if(single&&!small){
    const z=1+.045*(1-enter);
    c.translate(s.width/2,-s.height/2);c.scale(z,z);c.translate(-s.width/2,s.height/2)

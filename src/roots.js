@@ -5,21 +5,6 @@ const accents={red:'#ff1931',green:'#1bea36',lime:'#29f029',gold:'#ffdc10',scarl
 const ramp=x=>Math.min(1,Math.max(0,x));
 const ease=x=>1-(1-ramp(x))**4;
 
-function flag(c,w,h,t){
- c.fillStyle='#050808';c.fillRect(0,0,w,h);
- // A cloth surface made of vertical strips, with the cross continuing across the folds.
- const n=120;
- for(let j=0;j<n;j++){
-  const u=(j+.5)/n,x=j*w/n,sw=w/n+1;
-  const fold=Math.sin(13*u-1.65*t),y=h*(.032*fold+.012*Math.sin(23*u-t));
-  const a=Math.min(u,1-u)*h,b=h-a;
-  c.fillStyle='#07572f';
-  c.fillRect(x,0,sw,Math.max(0,a+y));c.fillRect(x,b+y,sw,h);
-  c.fillStyle='#b69522';
-  for(const v of [a,b])c.fillRect(x,v+y-h*.057,sw,h*.114);
-  c.fillStyle='rgba(0,0,0,'+(.48+.14*fold)+')';c.fillRect(x,0,sw,h)
- }
-}
 function rip(c,w,h,side,progress){
  c.save();if(side){c.translate(w,h);c.rotate(Math.PI)}
  const d=w*(.022+.95*(1-progress));
@@ -41,13 +26,12 @@ export function rootsFrame(c,p,t){
  const lastCard=card===p.typeCards.at(-1);
  const pulse=signals(p.analysis,(p.start||0)+t+(p.offset||0)).beat;
  const intro=!card,rest=intro||t>=card.end;
- const jamaica=intro||style==='island'||(rest&&lastCard)||(!style&&i%8===5);
- const paper=!jamaica&&(style?['paper','gold','blue','scarlet'].includes(style):[1,3,6].includes(i%8));
+
+ const paper=!rest&&(style?['paper','gold','blue','scarlet'].includes(style):[1,3,6].includes(i%8));
  const ink=paper?'#0b0b09':'#fffdf2';
  const unit=Math.min(w,h),wide=w>h;
  c.save();
- if(jamaica)flag(c,w,h,t);
- else {c.fillStyle=paper?'#fbf8ee':'#070909';c.fillRect(0,0,w,h)}
+ {c.fillStyle=paper?'#fbf8ee':'#070909';c.fillRect(0,0,w,h)}
  if(rest){
   if(intro||lastCard){
    c.textAlign='center';c.textBaseline='middle';
@@ -66,7 +50,7 @@ export function rootsFrame(c,p,t){
  const punch=single&&rows[0].text.length<=6;
  const contour=!style&&i%8===2||style==='ink'&&!single&&i%3===1;
  const torn=style==='scarlet'||(!style&&i%4===3)||i===0;
- if(torn&&!jamaica)rip(c,w,h,i%2,ease(age/Math.min(.16,span*.3)));
+ if(torn)rip(c,w,h,i%2,ease(age/Math.min(.16,span*.3)));
  const align=single||pattern?'center':i%5===3?'right':i%3===1?'center':'left';
  const capH=h*(wide?.80:.62),capW=w*(wide?.84:.85);
  const lineSpecs=rows.map((r,j)=>{
@@ -90,7 +74,7 @@ export function rootsFrame(c,p,t){
  for(const [j,row] of lineSpecs.entries()){
   const top=y;y+=row.height+gap;
   if(t+1e-7<row.at)continue;
-  const enter=ease((t-row.at)/Math.min(.15,span*.3));
+  const enter=ease((t-row.at)/Math.min(.095,span*.27));
   const last=j===rows.length-1;
   const x=align==='left'?-block/2:align==='right'?block/2-row.width:-row.width/2;
   c.save();c.translate(x,top+row.asc);
@@ -100,7 +84,7 @@ export function rootsFrame(c,p,t){
    c.translate(row.width/2,-row.height/2);c.scale(zoom,zoom);c.translate(-row.width/2,row.height/2)
   }else if(i%3===0)c.translate((1-enter)*unit*-.08,0);
   else c.translate(0,row.size*(1-enter)*.10);
-  c.globalAlpha=.55+.45*enter;
+  c.globalAlpha=.84+.16*enter;
   function word(text,dx,color,hollow=false){
    c.save();
    if(hollow){

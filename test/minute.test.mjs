@@ -25,7 +25,7 @@ test('Recorte de um minuto inclui a última cena da Jamaica',()=>{
  assert.equal(lines.at(-1).style,'island');
  assert.equal(opening({...cut,lines,fixedSeconds:60,fps:30}).frames,1800)
 });
-test('Reggae gera letras tricolores e bandeira em uma faixa sem marcação especial',()=>{
+test('Reggae gera letras tricolores sem bandeira, inclusive na abertura e no fim',()=>{
  const seen=[],fills=new Set();
  const ctx=new Proxy({canvas:{width:1920,height:1080},measureText:text=>({width:text.length*50}),
   fillRect(){fills.add(this.fillStyle)},fillText(text){seen.push(this.fillStyle)}},
@@ -35,7 +35,8 @@ test('Reggae gera letras tricolores e bandeira em uma faixa sem marcação espec
  rootsFrame(ctx,{typeCards},2.9);
  assert.ok(['#1ae23e','#ffdc18','#ef1e34'].every(color=>seen.includes(color)));
  rootsFrame(ctx,{typeCards},15.1);
- assert.ok(fills.has('#07572f')&&fills.has('#b69522'))
+ for(const t of [-1,0,1.7,2])rootsFrame(ctx,{typeCards:typePlan(referenceLines(57.66,2),2,true),artist:'A',title:'B'},t);
+ assert.ok(fills.has('#070909')&&!fills.has('#07572f')&&!fills.has('#b69522'))
 });
 
 import {trimPadding} from '../src/presentation.js';
