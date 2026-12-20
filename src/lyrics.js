@@ -36,16 +36,34 @@ export function excerpt(a,total,d,avoid=[]){
 export function timed(rows,start,duration){
  const blocks=[];
  rows.forEach((l,i)=>{
- const end=Math.min(l.end??l.time+4.5,rows[i+1]?.time??Infinity);
- if(end<=start||l.time>=start+duration)return;
- const text=l.text.replace(/<\d+:\d+(?:\.\d+)?>/g,'').replace(/^[♪♫\s]+|[♪♫\s]+$/g,'').trim();
- if(!text||/^\[.*\]$/.test(text))return;
- const parts=text.split(/\s+/),sung=Math.min(end-l.time,Math.max(3,.45+text.length*.085)),unit=sung/parts.reduce((n,x)=>n+x.length+2,0);
- let cursor=l.time;
- const words=parts.flatMap(value=>{
- const at=cursor;cursor+=unit*(value.length+2);
- return cursor<=start+1e-6||at>=start+duration?[]:[{value,at:Math.max(0,at-start),end:Math.min(duration,cursor-start)}]
- });
+ const marks=Array.from(l.text.matchAll(/<(\d+):(\d+(?:\.\d+)?)>/g));
+ const times=marks.map(m=>Number(m[1])*60+Number(m[2]));
+ const next=rows[i+1]?.time??Infinity;
+ const end=Math.min(l.end??Math.max(l.time+4.5,(times.at(-1)??0)+.45),next);
+ if(end<=start||l.time>=start+duration||end<=l.time)return;
+ const clean=s=>s.replace(/^[♪♫\s]+|[♪♫\s]+$/g,'').trim();
+ const raw=clean(l.text);
+ if(!raw||/^\[.*\]$/.test(raw))return;
+ const words=[];
+ function span(text,from,to){
+  const parts=clean(text).split(/\s+/).filter(Boolean);
+  if(!parts.length||to<=from)return;
+  const unit=(to-from)/parts.reduce((n,x)=>n+x.length+2,0);
+  let cursor=from;
+  for(const value of parts){
+   const at=cursor;cursor+=unit*(value.length+2);
+   if(cursor>start+1e-6&&at<start+duration)
+    words.push({value,at:Math.max(0,at-start),end:Math.min(duration,cursor-start)})
+  }
+ }
+ // Enhanced LRC marks are absolute, including a possible final empty end tag.
+ if(marks.length&&times.every((t,j)=>t>=(times[j-1]??l.time)&&t<=end)){
+  span(raw.slice(0,raw.indexOf('<')),l.time,times[0]);
+  marks.forEach((m,j)=>span(l.text.slice(m.index+m[0].length,marks[j+1]?.index),times[j],times[j+1]??(l.end!=null?end:Math.min(end,times[j]+.65))))
+ }else{
+  const text=raw.replace(/<\d+:\d+(?:\.\d+)?>/g,'');
+  span(text,l.time,l.end!=null?end:Math.min(end,l.time+Math.max(3,.45+text.length*.085)))
+ }
  // Keep a real lyric line together. Only split unusually long lines at a breath.
  while(words.length){
  let take=words.length;

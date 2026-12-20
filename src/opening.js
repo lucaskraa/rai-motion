@@ -1,10 +1,10 @@
 import {parseCaptions} from './model.js';
 export function opening(p){
  const lines=p.lines?.length?p.lines:parseCaptions(p.captionText);
- const first=lines.length?Math.max(0,lines[0].time+(p.offset||0)):Infinity;
+ const first=lines.length?lines[0].time+(p.offset||0):Infinity;
  const fps=p.fps;
  const target=Math.max(2.05,Math.min(2.65,3.35*60/(p.analysis?.bpm||86)));
- const leadFrames=Math.max(0,Math.ceil((target-Math.min(first,p.duration))*fps));
+ const leadFrames=Math.max(0,Math.ceil((target-Math.min(lines[0]?.time??Infinity,p.duration))*fps));
  const lead=leadFrames/fps;
  const rawStart=p.start-lead;
  const entrance=Math.min(first+lead,3.45,p.duration+lead);

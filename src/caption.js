@@ -22,7 +22,7 @@ export function phraseState(p,frame){
  const effect=repeat?'echo':impact?'impact':gap>.46?'unfold':sig.energy>.59?'glide':'rise';
  const stage=t>=end?'break':'lyric';
  return {stage,t,i,start:l.time,end,next,effect,impact,repeat,sig,
- words:l.text.trim().split(/\s+/).map(value=>({value}))}
+ words:l.text.trim().split(/\s+/).map((value,j)=>({value,at:l.words?.[j]?.value===value?l.words[j].at:undefined}))}
 }
 export function current(p,frame){
  const state=phraseState(p,frame);

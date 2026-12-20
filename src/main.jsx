@@ -24,7 +24,7 @@ function Scene({project}){
  return <><canvas ref={ref} width={width*scale} height={height*scale} style={{width:"100%",height:"100%"}}/>{project.audioUrl&&<Sequence from={project.open.silent} layout="none"><Audio src={project.audioUrl} trimBefore={project.open.trim}/></Sequence>}</>
 }
 function App(){
- const [settings,setP]=useState({...initial,layout:'record',format:'vertical'}),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
+ const [settings,setP]=useState({...initial,theme:'normal',captionEffect:'flow',layout:'record',format:'vertical'}),[audio,setAudio]=useState(null),[cover,setCover]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[job,setJob]=useState(null),[frame,setFrame]=useState(0),[playing,setPlaying]=useState(false);
  const pending=useRef(false),autoCut=useRef(false),cues=useRef([]);
  const [choice,choose]=useState('60'),pastCuts=useRef([]);
  function selectCut(mode,another=false){
@@ -144,7 +144,7 @@ function App(){
  const stop=setTimeout(()=>controller.abort(),24000);
  const rows=await lookup(identity(settings.artist+' - '+settings.title,settings),audio.duration,controller.signal).catch(()=>[]);
  clearTimeout(stop);if(closed)return;
-const shift=syncShift(audio.analysis,rows);
+const shift=rows.some(r=>r.text.includes('<'))?0:syncShift(audio.analysis,rows);
  full=rows.map(r=>({...r,time:Math.max(0,r.time+shift)}));
  source='LRCLIB · frases sincronizadas'+(shift?' · ajuste '+Math.round(shift*1000)+' ms':'');
  }
@@ -209,7 +209,7 @@ const shift=syncShift(audio.analysis,rows);
  const {artist}=id;setCredit(id.source);
  const artFile=meta.image?await upload('cover',meta.image).catch(()=>null):null;
  setCover(artFile?'Capa da faixa':null);
- setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,album:base.album||'',title:id.title.slice(0,90),captionText:'',lines:[],layout:'record',theme:x.theme==='surf'?'surf':'roots'}))
+ setDemo(false);setAudio(result);setP(x=>({...x,offset:0,reference,year:id.year||meta.year,coverUrl:artFile?.url||'',coverId:artFile?.id||'',variant:0,audioId:result.id,audioUrl:result.url,analysis:result.analysis,start,duration,artist,album:base.album||'',title:id.title.slice(0,90),captionText:'',lines:[],layout:'record'}))
  if((allow||online)&&(reference||saved||base.source==='Metadados da faixa')){
  const resolved=await findArt(base,result.duration,!!artFile);
  setP(x=>({...x,artist:resolved.artist||x.artist,title:resolved.title||x.title,album:resolved.album||base.album||'',year:resolved.year||x.year}));
@@ -249,7 +249,7 @@ const shift=syncShift(audio.analysis,rows);
  const blocked=!!busy||job?.status==="rendering";
  function alternate(){
  if(!keepCut&&audio&&choice!=='all')selectCut(choice==='manual'?String(settings.duration):choice,true);
- setP(x=>({...x,variant:(x.variant||0)+1,look:((x.look??0)+1)%11,theme:({roots:'surf',surf:'dub',dub:'roots'})[x.theme]}));
+ setP(x=>({...x,variant:(x.variant||0)+1,look:((x.look??0)+1)%11,captionEffect:({flow:'soft',soft:'lift',lift:'flow'})[x.captionEffect]}));
  player.current?.seekTo(0)
  }
  function remember(){
@@ -263,7 +263,17 @@ const shift=syncShift(audio.analysis,rows);
  <div className="delivery" role="status">{busy?'Preparando música e capa…':listening?voice:job?.status==='rendering'?'Exportando '+Math.floor(job.progress*100)+'%':audio?voice:'Importe sua música para começar'} {last&&<a href={last.url} download={last.name}>Baixar MP4</a>}</div>
  <main><aside className="left"><h2>1. Música</h2><input ref={audioInput} type="file" hidden onChange={e=>{load('audio',e.target.files[0]);e.target.value=''}}/><button className="media" disabled={blocked} onClick={()=>audioInput.current.click()}>♫ {audio?'Trocar música':'Importar música'}</button>
  {audio&&<><p><b>{p.title}</b><br/>{p.artist}</p><small>{credit}</small><p>{p.coverUrl?<img src={p.coverUrl} alt="Capa do álbum" style={{width:100,borderRadius:5}}/>:'Capa oficial não encontrada'}</p><small>{artNote}</small></>}
- <h2>2. Estilo</h2><div className="styleChoice"><button aria-pressed={p.theme==='roots'} onClick={()=>setP(x=>({...x,theme:'roots',layout:'record',look:0}))}>Roots Edit<br/><small>Reggae</small></button><button aria-pressed={p.theme==='surf'} onClick={()=>setP(x=>({...x,theme:'surf',layout:'record',look:0}))}>Natural Edit<br/><small>Ondas</small></button></div>
+ <h2>2. Estilo</h2><div className="styleChoice"><button aria-pressed={p.theme==='normal'} onClick={()=>set('theme','normal')}>Normal<br/><small>Capa</small></button><button aria-pressed={p.theme==='roots'} onClick={()=>setP(x=>({...x,theme:'roots',layout:'record',look:0}))}>Roots<br/><small>Reggae</small></button><button aria-pressed={p.theme==='surf'} onClick={()=>setP(x=>({...x,theme:'surf',layout:'record',look:0}))}>Natural<br/><small>Ondas</small></button></div>
+ {p.theme==='normal'&&<label>Efeito da legenda
+ <select value={p.captionEffect} onChange={e=>set('captionEffect',e.target.value)}>
+ <option value="flow">Voz · realce por palavra</option>
+ <option value="soft">Suave · frase em foco</option>
+ <option value="lift">Subida · linha por linha</option>
+ </select></label>}
+ <label>Sincronia da letra · {Math.round((p.offset||0)*1000)} ms
+ <input type="range" min="-1500" max="1500" step="10" value={Math.round((p.offset||0)*1000)} onChange={e=>set('offset',Number(e.target.value)/1000)}/>
+ </label>
+ <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><small>Adiantar</small><button onClick={()=>set('offset',0)}>Zerar</button><small>Atrasar</small></div>
  <h2>3. Vídeo</h2><label>Formato<select value={p.format} onChange={e=>set('format',e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="square">Quadrado · 1:1</option><option value="wide">Horizontal · 16:9</option></select></label><label>Duração<select disabled={!audio||blocked} value={choice} onChange={e=>selectCut(e.target.value)}><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="90">1 minuto e 30</option><option value="all">Faixa inteira</option></select></label>
  <details><summary>Corrigir música ou letra</summary><label>Artista<input value={p.artist} onChange={e=>set('artist',e.target.value)}/></label><label>Título<input value={p.title} onChange={e=>set('title',e.target.value)}/></label><button disabled={!audio||blocked} onClick={artOnly}>Buscar capa</button><input ref={coverInput} type="file" hidden accept="image/*" onChange={e=>load('cover',e.target.files[0])}/><button onClick={()=>coverInput.current.click()}>Importar capa</button><button disabled={!audio||blocked||listening} onClick={()=>{setOnline(true);retry(n=>n+1)}}>Buscar letra novamente</button><label>Importar LRC/SRT<input type="file" accept=".lrc,.srt" onChange={importSubs}/></label><textarea rows={5} value={p.captionText} onChange={e=>setP(x=>({...x,captionText:e.target.value,lines:[]}))}/><label>Chave AudD (opcional)<input type="password" value={token} onChange={e=>setToken(e.target.value)}/></label><button disabled={!audio||blocked||!token} onClick={()=>{if(confirm('Enviar trecho ao AudD?'))again()}}>Reconhecer pelo áudio</button></details></aside>
  <section className="center"><div className="stage"><div className="preview" style={{aspectRatio:width+'/'+height,width:width>height?'100%':'min(100%, 48vh)'}}><Player ref={player} component={Scene} inputProps={{project:p}} durationInFrames={frames} compositionWidth={width} compositionHeight={height} fps={p.fps} style={{width:'100%',height:'100%'}} loop acknowledgeRemotionLicense/></div></div><div className="transport"><button onClick={()=>player.current?.toggle()}>{playing?'Pausar':'Reproduzir'}</button><span>{formatTime(frame/p.fps)} / {formatTime(frames/p.fps)}</span></div><input aria-label="Posição" type="range" min="0" max={frames-1} value={Math.min(frame,frames-1)} onChange={e=>player.current?.seekTo(+e.target.value)}/>{error&&<p role="alert">{error}</p>}</section>
